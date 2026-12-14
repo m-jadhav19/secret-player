@@ -1,6 +1,12 @@
 import { getPlayerById, loadPlayers, publicPlayer } from "@/lib/players";
 import { buildRankMap, heatForRank } from "@/lib/ranking";
 import {
+  hintValueForKind,
+  isHintKind,
+  MAX_HINTS,
+  type HintKind,
+} from "@/lib/hints";
+import {
   createSessionPuzzle,
   getOrCreateDailyPuzzle,
   loadPuzzle,
@@ -93,5 +99,45 @@ export async function fetchGuessPayload(body: GuessPostIn) {
     h: heat,
     n: players.length,
     ...(won ? { x: publicPlayer(secret) } : {}),
+  };
+}
+
+type HintPostIn = {
+  kind?: string;
+  kd?: PuzzleKind;
+  sessionId?: string;
+  sid?: string;
+  used?: string[];
+};
+
+export async function fetchHintPayload(body: HintPostIn) {
+  const kindRaw = body.kind;
+  if (!kindRaw || !isHintKind(kindRaw)) {
+    throw Object.assign(new Error("kind required"), { status: 400 });
+  }
+  const kind: HintKind = kindRaw;
+
+  const used = Array.isArray(body.used)
+    ? body.used.filter((k): k is HintKind => typeof k === "string" && isHintKind(k))
+    : [];
+  if (used.length >= MAX_HINTS) {
+    throw Object.assign(new Error("no hints left"), { status: 400 });
+  }
+  if (used.includes(kind)) {
+    throw Object.assign(new Error("kind already used"), { status: 400 });
+  }
+
+  const puzzleKind = body.kd;
+  const sessionId = body.sid ?? body.sessionId;
+
+  const { secret } = await loadPuzzle({
+    kind: puzzleKind === "session" ? "session" : "daily",
+    sessionId,
+  });
+
+  return {
+    v: hintValueForKind(secret, kind),
+    left: MAX_HINTS - used.length - 1,
+    kind,
   };
 }

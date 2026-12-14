@@ -111,3 +111,9 @@ export function expandGuess(d: ShortGuess) {
     clubLogos: d.k,
   };
 }
+
+export type ShortHint = { v: string; left: number; kind: string };
+
+export function expandHint(d: ShortHint) {
+  return { value: d.v, left: d.left, kind: d.kind };
+}

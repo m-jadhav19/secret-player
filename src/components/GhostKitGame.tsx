@@ -12,10 +12,12 @@ import {
   apiGet,
   apiPost,
   expandGuess,
+  expandHint,
   expandPlayers,
   expandPuzzle,
   type PublicPlayer,
   type ShortGuess,
+  type ShortHint,
 } from "@/lib/api-client";
 import {
   closeness,
@@ -46,6 +48,22 @@ type GuessRow = {
   order: number;
 };
 
+type HintKind = "nationality" | "position" | "club";
+
+type HintUnlock = {
+  kind: HintKind;
+  label: string;
+  value: string;
+};
+
+const HINT_KINDS: HintKind[] = ["nationality", "position", "club"];
+
+const HINT_LABELS: Record<HintKind, string> = {
+  nationality: "Nationality",
+  position: "Position",
+  club: "Club",
+};
+
 function normalize(s: string) {
   return s
     .normalize("NFD")
@@ -71,7 +89,16 @@ export function GhostKitGame() {
   const [proximityPct, setProximityPct] = useState(0);
   const [splashProgress, setSplashProgress] = useState(0);
   const [splashActive, setSplashActive] = useState(true);
+  const [hintsLeft, setHintsLeft] = useState(2);
+  const [hintUnlocks, setHintUnlocks] = useState<HintUnlock[]>([]);
+  const [hintsOpen, setHintsOpen] = useState(false);
+  const [hintBusy, setHintBusy] = useState(false);
   const suggestionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const usedHintKinds = useMemo(
+    () => new Set(hintUnlocks.map((h) => h.kind)),
+    [hintUnlocks],
+  );
 
   const guessedById = useMemo(() => {
     const map = new Map<string, GuessRow>();
@@ -152,6 +179,9 @@ export function GhostKitGame() {
     setGuesses([]);
     setWonSecret(null);
     setQuery("");
+    setHintsLeft(2);
+    setHintUnlocks([]);
+    setHintsOpen(false);
     try {
       const [playersRaw, puzzleRaw] = await Promise.all([
         apiGet<{ pl: Player[] }>("p"),
@@ -174,6 +204,9 @@ export function GhostKitGame() {
     setGuesses([]);
     setWonSecret(null);
     setQuery("");
+    setHintsLeft(2);
+    setHintUnlocks([]);
+    setHintsOpen(false);
     try {
       const puzzleRaw = await apiPost<Parameters<typeof expandPuzzle>[0]>("z", {
         kd: "session",
@@ -238,6 +271,39 @@ export function GhostKitGame() {
       }
     },
     [puzzle, busy, wonSecret, guessedById],
+  );
+
+  const requestHint = useCallback(
+    async (kind: HintKind) => {
+      if (!puzzle || busy || hintBusy || wonSecret || hintsLeft <= 0) return;
+      if (usedHintKinds.has(kind)) return;
+      setHintBusy(true);
+      setError(null);
+      try {
+        const raw = await apiPost<ShortHint>("h", {
+          kind,
+          kd: puzzle.kind,
+          sid: puzzle.sessionId ?? undefined,
+          used: [...usedHintKinds],
+        });
+        const data = expandHint(raw);
+        setHintsLeft(data.left);
+        setHintUnlocks((prev) => [
+          ...prev,
+          {
+            kind: kind,
+            label: HINT_LABELS[kind],
+            value: data.value,
+          },
+        ]);
+        if (data.left <= 0) setHintsOpen(false);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Hint failed");
+      } finally {
+        setHintBusy(false);
+      }
+    },
+    [puzzle, busy, hintBusy, wonSecret, hintsLeft, usedHintKinds],
   );
 
   function onSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -307,9 +373,19 @@ export function GhostKitGame() {
         <SecretPlayerLogo variant="mark" className="sp-mark" decorative />
         <h1 className="sp-brand">Secret Player</h1>
         {!wonSecret ? (
-          <span className="guess-pill" key={guesses.length}>
-            {guesses.length} guess{guesses.length === 1 ? "" : "es"}
-          </span>
+          <>
+            <span className="guess-pill" key={guesses.length}>
+              {guesses.length} guess{guesses.length === 1 ? "" : "es"}
+            </span>
+            <button
+              type="button"
+              className="hint-trigger"
+              disabled={loading || busy || hintsLeft <= 0}
+              onClick={() => setHintsOpen(true)}
+            >
+              Hints {hintsLeft}
+            </button>
+          </>
         ) : null}
         <button
           type="button"
@@ -438,6 +514,22 @@ export function GhostKitGame() {
             </div>
           )}
 
+          {hintUnlocks.length > 0 ? (
+            <h2 className="sr-only" id="hint-unlocks-label">
+              Unlocked hints
+            </h2>
+          ) : null}
+          {hintUnlocks.length > 0 ? (
+            <div className="hint-pills" aria-labelledby="hint-unlocks-label">
+              {hintUnlocks.map((h) => (
+                <span key={h.kind} className="hint-pill">
+                  <span className="hint-pill-k">{h.label}</span>
+                  <span className="hint-pill-v">{h.value}</span>
+                </span>
+              ))}
+            </div>
+          ) : null}
+
           {guesses.length > 0 ? (
             <>
               <div className="section-head">
@@ -560,6 +652,51 @@ export function GhostKitGame() {
           </div>
         </>
       )}
+
+      {hintsOpen && !wonSecret ? (
+        <div
+          className="hint-sheet-backdrop"
+          role="presentation"
+          onClick={() => setHintsOpen(false)}
+        >
+          <div
+            className="hint-sheet"
+            role="dialog"
+            aria-labelledby="hint-sheet-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="hint-sheet-title">Pick a hint</h2>
+            <p className="hint-sheet-sub">
+              {hintsLeft} remaining · each category once
+            </p>
+            <ul className="hint-options">
+              {HINT_KINDS.map((kind) => {
+                const used = usedHintKinds.has(kind);
+                return (
+                  <li key={kind}>
+                    <button
+                      type="button"
+                      className="hint-option"
+                      disabled={used || hintBusy || busy}
+                      onClick={() => void requestHint(kind)}
+                    >
+                      <span>{HINT_LABELS[kind]}</span>
+                      {used ? <span className="hint-option-tag">Used</span> : null}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <button
+              type="button"
+              className="btn ghost hint-sheet-close"
+              onClick={() => setHintsOpen(false)}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {howOpen ? (
         <div className="modal-backdrop" role="presentation" onClick={() => setHowOpen(false)}>
