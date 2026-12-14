@@ -79,10 +79,12 @@ function PlayerPhoto({
   name,
   url,
   size,
+  showSkeleton = false,
 }: {
   name: string;
   url?: string | null;
   size: "lg" | "sm";
+  showSkeleton?: boolean;
 }) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -91,6 +93,14 @@ function PlayerPhoto({
     setLoaded(false);
     setFailed(false);
   }, [url]);
+
+  if (!url && showSkeleton && !failed) {
+    return (
+      <span className={`player-photo-wrap ${size}`} aria-hidden="true">
+        <span className={`player-photo-skeleton ${size}`} aria-hidden="true" />
+      </span>
+    );
+  }
 
   if (!url || failed) {
     return (
@@ -706,6 +716,7 @@ export function GhostKitGame() {
                   name={(pendingGuess ?? latest!.player).name}
                   url={pendingGuess ? null : latestPhotoUrl}
                   size="sm"
+                  showSkeleton={Boolean(pendingGuess)}
                 />
                 <div className="latest-copy">
                   <h2 className="latest-name">
