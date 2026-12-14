@@ -140,6 +140,35 @@ input {
   transform: scale(0.96);
 }
 
+.concede-trigger {
+  border: 0;
+  background: var(--bg-fill-secondary);
+  color: var(--secondary-label);
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  min-height: 32px;
+  cursor: pointer;
+  transition: background 0.18s ease, transform 0.14s ease, opacity 0.18s ease;
+}
+
+.concede-trigger:hover:not(:disabled) {
+  background: var(--bg-fill);
+  color: var(--label);
+}
+
+.concede-trigger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.concede-trigger:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
 .hint-pills {
   display: flex;
   flex-wrap: wrap;
@@ -677,8 +706,22 @@ input {
   animation: soft-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.celebrate .finale-title,
 .celebrate .win-title {
   animation: rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
+}
+
+.conceded-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--fill-warm);
+  color: var(--warm);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 6px 12px;
+  margin: 4px 0 12px;
 }
 
 .solved-pill {
@@ -694,6 +737,7 @@ input {
   margin: 4px 0 12px;
 }
 
+.finale-title,
 .win-title {
   margin: 0 0 22px;
   font-size: clamp(1.75rem, 5.5vw, 2.25rem);
@@ -703,16 +747,31 @@ input {
   color: var(--label);
 }
 
+.conceded .finale-title {
+  font-weight: 650;
+  color: var(--secondary-label);
+}
+
 .secret-card {
   position: relative;
   overflow: hidden;
-  background: var(--accent-soft);
-  color: var(--accent-on);
   border-radius: 24px;
   padding: 22px 20px 20px;
   margin-bottom: 28px;
   box-shadow: var(--shadow);
+}
+
+.secret-card.solved {
+  background: var(--accent-soft);
+  color: var(--accent-on);
   animation: win-celebrate 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.secret-card.conceded {
+  background: var(--bg-elevated);
+  color: var(--label);
+  box-shadow: 0 0 0 1px var(--separator);
+  animation: rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .secret-shimmer {
@@ -751,13 +810,20 @@ input {
   gap: 10px;
 }
 
+.secret-card.solved .secret-attrs div {
+  border-top: 1px solid color-mix(in srgb, var(--accent-on) 18%, transparent);
+}
+
+.secret-card.conceded .secret-attrs div {
+  border-top: 1px solid var(--separator);
+}
+
 .secret-attrs div {
   display: flex;
   justify-content: space-between;
   gap: 16px;
   font-size: 0.9375rem;
   padding-top: 8px;
-  border-top: 1px solid color-mix(in srgb, var(--accent-on) 18%, transparent);
 }
 
 .secret-attrs div:first-of-type {
@@ -803,6 +869,15 @@ input {
   box-shadow: none;
   min-width: 34px;
   text-align: center;
+}
+
+.path-chip.answer {
+  background: var(--bg-fill);
+  color: var(--label);
+  box-shadow: 0 0 0 1px var(--separator);
+  min-width: 34px;
+  text-align: center;
+  animation: none;
 }
 
 .path-arrow {
@@ -928,6 +1003,22 @@ input {
 .modal-card strong {
   color: var(--label);
   font-weight: 650;
+}
+
+.modal-lead {
+  margin: 0 0 18px;
+  color: var(--secondary-label);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.modal-actions .btn {
+  flex: 1;
 }
 
 @keyframes rise {

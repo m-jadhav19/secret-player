@@ -141,3 +141,24 @@ export async function fetchHintPayload(body: HintPostIn) {
     kind,
   };
 }
+
+type ConcedePostIn = {
+  kind?: PuzzleKind;
+  kd?: PuzzleKind;
+  sessionId?: string;
+  sid?: string;
+};
+
+export async function fetchConcedePayload(body: ConcedePostIn) {
+  const kind = body.kd ?? body.kind;
+  const sessionId = body.sid ?? body.sessionId;
+
+  const { secret } = await loadPuzzle({
+    kind: kind === "session" ? "session" : "daily",
+    sessionId,
+  });
+
+  return {
+    x: publicPlayer(secret),
+  };
+}

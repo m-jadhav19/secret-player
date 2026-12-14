@@ -11,11 +11,13 @@ import {
 import {
   apiGet,
   apiPost,
+  expandConcede,
   expandGuess,
   expandHint,
   expandPlayers,
   expandPuzzle,
   type PublicPlayer,
+  type ShortConcede,
   type ShortGuess,
   type ShortHint,
 } from "@/lib/api-client";
@@ -82,7 +84,9 @@ export function GhostKitGame() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<"won" | "conceded" | null>(null);
   const [wonSecret, setWonSecret] = useState<Player | null>(null);
+  const [concedeOpen, setConcedeOpen] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
   const [shareLabel, setShareLabel] = useState("Share result");
   const [dockFocused, setDockFocused] = useState(false);
@@ -177,11 +181,13 @@ export function GhostKitGame() {
     setLoading(true);
     setError(null);
     setGuesses([]);
+    setOutcome(null);
     setWonSecret(null);
     setQuery("");
     setHintsLeft(2);
     setHintUnlocks([]);
     setHintsOpen(false);
+    setConcedeOpen(false);
     try {
       const [playersRaw, puzzleRaw] = await Promise.all([
         apiGet<{ pl: Player[] }>("p"),
@@ -202,11 +208,13 @@ export function GhostKitGame() {
     setBusy(true);
     setError(null);
     setGuesses([]);
+    setOutcome(null);
     setWonSecret(null);
     setQuery("");
     setHintsLeft(2);
     setHintUnlocks([]);
     setHintsOpen(false);
+    setConcedeOpen(false);
     try {
       const puzzleRaw = await apiPost<Parameters<typeof expandPuzzle>[0]>("z", {
         kd: "session",
@@ -241,7 +249,7 @@ export function GhostKitGame() {
 
   const submitGuess = useCallback(
     async (player: Player) => {
-      if (!puzzle || busy || wonSecret || guessedById.has(player.id)) return;
+      if (!puzzle || busy || outcome || guessedById.has(player.id)) return;
       setBusy(true);
       setError(null);
       setSuggestionsOpen(false);
@@ -263,19 +271,43 @@ export function GhostKitGame() {
             order: prev.length + 1,
           },
         ]);
-        if (data.won && data.secret) setWonSecret(data.secret);
+        if (data.won && data.secret) {
+          setWonSecret(data.secret);
+          setOutcome("won");
+        }
       } catch (e) {
         setError(e instanceof Error ? e.message : "Guess failed");
       } finally {
         setBusy(false);
       }
     },
-    [puzzle, busy, wonSecret, guessedById],
+    [puzzle, busy, outcome, guessedById],
   );
+
+  const concedePuzzle = useCallback(async () => {
+    if (!puzzle || busy || outcome) return;
+    setBusy(true);
+    setError(null);
+    setConcedeOpen(false);
+    try {
+      const raw = await apiPost<ShortConcede>("c", {
+        kd: puzzle.kind,
+        sid: puzzle.sessionId ?? undefined,
+      });
+      const data = expandConcede(raw);
+      setWonSecret(data.secret);
+      setOutcome("conceded");
+      setHintsOpen(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Concede failed");
+    } finally {
+      setBusy(false);
+    }
+  }, [puzzle, busy, outcome]);
 
   const requestHint = useCallback(
     async (kind: HintKind) => {
-      if (!puzzle || busy || hintBusy || wonSecret || hintsLeft <= 0) return;
+      if (!puzzle || busy || hintBusy || outcome || hintsLeft <= 0) return;
       if (usedHintKinds.has(kind)) return;
       setHintBusy(true);
       setError(null);
@@ -303,7 +335,7 @@ export function GhostKitGame() {
         setHintBusy(false);
       }
     },
-    [puzzle, busy, hintBusy, wonSecret, hintsLeft, usedHintKinds],
+    [puzzle, busy, hintBusy, outcome, hintsLeft, usedHintKinds],
   );
 
   function onSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -338,14 +370,19 @@ export function GhostKitGame() {
 
   async function copyResult() {
     const best = bestRank ?? "—";
-    const won = Boolean(wonSecret);
+    const headline =
+      outcome === "won"
+        ? "Found the ghost"
+        : outcome === "conceded"
+          ? "Conceded — secret revealed"
+          : "Still hunting";
     const lines = closestFirst
       .slice(0, 8)
       .map((g) => `#${g.rank} ${g.player.name}`)
       .join("\n");
     const label =
       puzzle?.kind === "daily" ? `Daily · ${puzzle.date}` : "Session puzzle";
-    const text = `SECRET PLAYER ${label}\n${won ? "Found the ghost" : "Still hunting"} in ${guesses.length} guesses (best #${best})\n${lines}`;
+    const text = `SECRET PLAYER ${label}\n${headline} in ${guesses.length} guesses (best #${best})\n${lines}`;
     try {
       await navigator.clipboard.writeText(text);
       setShareLabel("Copied!");
@@ -366,13 +403,13 @@ export function GhostKitGame() {
   return (
     <>
     <div
-      className={`app${wonSecret ? " won celebrate" : ""}`}
+      className={`app${outcome === "won" ? " won celebrate" : outcome === "conceded" ? " conceded" : ""}`}
       {...(splashActive ? { inert: true } : {})}
     >
       <header className="sp-header">
         <SecretPlayerLogo variant="mark" className="sp-mark" decorative />
         <h1 className="sp-brand">Secret Player</h1>
-        {!wonSecret ? (
+        {!outcome ? (
           <>
             <span className="guess-pill" key={guesses.length}>
               {guesses.length} guess{guesses.length === 1 ? "" : "es"}
@@ -384,6 +421,14 @@ export function GhostKitGame() {
               onClick={() => setHintsOpen(true)}
             >
               Hints {hintsLeft}
+            </button>
+            <button
+              type="button"
+              className="concede-trigger"
+              disabled={loading || busy}
+              onClick={() => setConcedeOpen(true)}
+            >
+              Concede
             </button>
           </>
         ) : null}
@@ -406,15 +451,24 @@ export function GhostKitGame() {
         </p>
       ) : null}
 
-      {wonSecret ? (
+      {wonSecret && outcome ? (
         <>
-          <div className="solved-pill">Solved</div>
-          <p className="win-title">
-            Found in {guesses.length} guess{guesses.length === 1 ? "" : "es"}.
+          <div className={outcome === "won" ? "solved-pill" : "conceded-pill"}>
+            {outcome === "won" ? "Solved" : "Conceded"}
+          </div>
+          <p className="finale-title">
+            {outcome === "won"
+              ? `Found in ${guesses.length} guess${guesses.length === 1 ? "" : "es"}.`
+              : `Secret revealed after ${guesses.length} guess${guesses.length === 1 ? "" : "es"}.`}
           </p>
 
-          <section className="secret-card" aria-label="Secret player">
-            <span className="secret-shimmer" aria-hidden="true" />
+          <section
+            className={`secret-card ${outcome === "won" ? "solved" : "conceded"}`}
+            aria-label="Secret player"
+          >
+            {outcome === "won" ? (
+              <span className="secret-shimmer" aria-hidden="true" />
+            ) : null}
             <p className="rank1">RANK 1</p>
             <h2>{wonSecret.name}</h2>
             <dl className="secret-attrs">
@@ -441,8 +495,12 @@ export function GhostKitGame() {
               <span key={`${rank}-${i}`} style={{ display: "contents" }}>
                 {i > 0 ? <span className="path-arrow">→</span> : null}
                 <span
-                  className={`path-chip${rank === 1 ? " final" : ""}`}
-                  style={{ animationDelay: `${0.08 + i * 0.06}s` }}
+                  className={`path-chip${rank === 1 ? (outcome === "won" ? " final" : " answer") : ""}`}
+                  style={
+                    outcome === "won"
+                      ? { animationDelay: `${0.08 + i * 0.06}s` }
+                      : undefined
+                  }
                 >
                   {formatRank(rank)}
                 </span>
@@ -653,7 +711,7 @@ export function GhostKitGame() {
         </>
       )}
 
-      {hintsOpen && !wonSecret ? (
+      {hintsOpen && !outcome ? (
         <div
           className="hint-sheet-backdrop"
           role="presentation"
@@ -694,6 +752,45 @@ export function GhostKitGame() {
             >
               Close
             </button>
+          </div>
+        </div>
+      ) : null}
+
+      {concedeOpen ? (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={() => setConcedeOpen(false)}
+        >
+          <div
+            className="modal-card concede-modal"
+            role="dialog"
+            aria-labelledby="concede-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="concede-title">Reveal the secret?</h2>
+            <p className="modal-lead">
+              You&apos;ll see who was #1 and this puzzle will end. Your guesses stay on the
+              board.
+            </p>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn ghost"
+                disabled={busy}
+                onClick={() => setConcedeOpen(false)}
+              >
+                Keep playing
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                disabled={busy}
+                onClick={() => void concedePuzzle()}
+              >
+                Reveal secret
+              </button>
+            </div>
           </div>
         </div>
       ) : null}

@@ -117,3 +117,17 @@ export type ShortHint = { v: string; left: number; kind: string };
 export function expandHint(d: ShortHint) {
   return { value: d.v, left: d.left, kind: d.kind };
 }
+
+export type ShortConcede = {
+  x: PublicPlayer;
+  t?: string;
+  k?: { name: string; logoUrl?: string }[];
+};
+
+export function expandConcede(d: ShortConcede) {
+  return {
+    secret: d.x,
+    photoUrl: d.t,
+    clubLogos: d.k,
+  };
+}
