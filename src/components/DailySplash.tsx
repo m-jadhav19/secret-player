@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SecretPlayerLogo } from "@/components/SecretPlayerLogo";
 
 export const SPLASH_DAY_KEY = "sp.splash.day";
@@ -27,10 +27,11 @@ type DailySplashProps = {
   loading: boolean;
   progress: number;
   onDone: () => void;
+  onActiveChange?: (active: boolean) => void;
 };
 
-export function DailySplash({ loading, progress, onDone }: DailySplashProps) {
-  const [active, setActive] = useState(false);
+export function DailySplash({ loading, progress, onDone, onActiveChange }: DailySplashProps) {
+  const [active, setActive] = useState(true);
   const [holdElapsed, setHoldElapsed] = useState(false);
   const [hero, setHero] = useState(false);
   const [exiting, setExiting] = useState(false);
@@ -47,13 +48,16 @@ export function DailySplash({ loading, progress, onDone }: DailySplashProps) {
     return () => mq.removeEventListener("change", update);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (splashSeenToday()) {
+      setActive(false);
       onDoneRef.current();
-      return;
     }
-    setActive(true);
   }, []);
+
+  useLayoutEffect(() => {
+    onActiveChange?.(active);
+  }, [active, onActiveChange]);
 
   useEffect(() => {
     if (!active) return;
@@ -97,6 +101,7 @@ export function DailySplash({ loading, progress, onDone }: DailySplashProps) {
     .join(" ");
 
   const ariaNow = Math.min(100, Math.max(0, Math.round(progress)));
+  const loadingPhase = !hero;
 
   return (
     <div
@@ -114,16 +119,20 @@ export function DailySplash({ loading, progress, onDone }: DailySplashProps) {
       <div className="sp-splash-stack">
         <div
           className="sp-splash-logo-wrap"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={ariaNow}
-          aria-label="Loading puzzle"
+          {...(loadingPhase
+            ? {
+                role: "progressbar" as const,
+                "aria-valuemin": 0,
+                "aria-valuemax": 100,
+                "aria-valuenow": ariaNow,
+                "aria-label": "Loading puzzle",
+              }
+            : {})}
         >
           <SecretPlayerLogo variant="full" staticLogo={reducedMotion} titleId="sp-splash-logo-title" />
         </div>
         <p className="sp-splash-eyebrow">Daily</p>
-        <h1 className="sp-splash-title">Secret Player</h1>
+        <h2 className="sp-splash-title">Secret Player</h2>
         <p className="sp-splash-status">Finding today&apos;s ghost…</p>
         <p className="sp-splash-tagline">
           Guess by similarity rank. The secret is always #1.

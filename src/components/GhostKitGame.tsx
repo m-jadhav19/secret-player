@@ -70,6 +70,7 @@ export function GhostKitGame() {
   const [dockFocused, setDockFocused] = useState(false);
   const [proximityPct, setProximityPct] = useState(0);
   const [splashProgress, setSplashProgress] = useState(0);
+  const [splashActive, setSplashActive] = useState(true);
   const suggestionRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const guessedById = useMemo(() => {
@@ -298,7 +299,10 @@ export function GhostKitGame() {
 
   return (
     <>
-    <div className={`app${wonSecret ? " won celebrate" : ""}`}>
+    <div
+      className={`app${wonSecret ? " won celebrate" : ""}`}
+      {...(splashActive ? { inert: true } : {})}
+    >
       <header className="sp-header">
         <SecretPlayerLogo variant="mark" className="sp-mark" decorative />
         <h1 className="sp-brand">Secret Player</h1>
@@ -581,7 +585,12 @@ export function GhostKitGame() {
         </div>
       ) : null}
     </div>
-    <DailySplash loading={loading} progress={splashProgress} onDone={() => {}} />
+    <DailySplash
+      loading={loading}
+      progress={splashProgress}
+      onDone={() => {}}
+      onActiveChange={setSplashActive}
+    />
     </>
   );
 }
