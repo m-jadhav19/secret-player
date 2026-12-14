@@ -775,7 +775,7 @@ input {
   gap: 12px;
   padding: 14px 16px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
-  animation: rise 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
   transition: background 0.2s ease, border-color 0.2s ease, transform 0.18s ease;
 }
 
@@ -830,6 +830,10 @@ input {
 .guess-row.warm .guess-row-rank { color: var(--warm); }
 .guess-row.mid .guess-row-rank { color: var(--mid); }
 .guess-row.cold .guess-row-rank { color: var(--cold); }
+
+.guess-row.fresh .guess-row-rank {
+  animation: rank-heat 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 
 /* Floating search dock */
 .dock {

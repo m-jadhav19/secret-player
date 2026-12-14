@@ -177,6 +177,8 @@ export function GhostKitGame() {
   const [pendingGuess, setPendingGuess] = useState<Player | null>(null);
   const suggestionRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const finaleRef = useRef<HTMLDivElement>(null);
+  const lastFreshOrderRef = useRef<number | null>(null);
+  const prevGuessCountRef = useRef(0);
   const finaleOutcome = wonSecret && outcome ? outcome : null;
   useFinaleCeremony(finaleOutcome, finaleRef);
 
@@ -227,6 +229,16 @@ export function GhostKitGame() {
   const bestRank = guesses.length ? Math.min(...guesses.map((g) => g.rank)) : null;
   const playerCount = puzzle?.playerCount ?? (players.length || 508);
 
+  useEffect(() => {
+    const n = guesses.length;
+    if (n > prevGuessCountRef.current) {
+      lastFreshOrderRef.current = Math.max(...guesses.map((g) => g.order));
+    } else if (n === 0) {
+      lastFreshOrderRef.current = null;
+    }
+    prevGuessCountRef.current = n;
+  }, [guesses]);
+
   // Animate proximity bar from 0 → target on each new guess
   useEffect(() => {
     if (!latest || pendingGuess) {
@@ -272,6 +284,8 @@ export function GhostKitGame() {
   const loadDaily = useCallback(async () => {
     setLoading(true);
     setError(null);
+    lastFreshOrderRef.current = null;
+    prevGuessCountRef.current = 0;
     setGuesses([]);
     setOutcome(null);
     setWonSecret(null);
@@ -303,6 +317,8 @@ export function GhostKitGame() {
   const startSession = useCallback(async () => {
     setBusy(true);
     setError(null);
+    lastFreshOrderRef.current = null;
+    prevGuessCountRef.current = 0;
     setGuesses([]);
     setOutcome(null);
     setWonSecret(null);
@@ -365,15 +381,19 @@ export function GhostKitGame() {
         });
         const data = expandGuess(raw);
         const rank = data.rank;
-        setGuesses((prev) => [
-          ...prev,
-          {
-            player: data.player,
-            rank,
-            tone: rankTone(rank),
-            order: prev.length + 1,
-          },
-        ]);
+        setGuesses((prev) => {
+          const order = prev.length + 1;
+          lastFreshOrderRef.current = order;
+          return [
+            ...prev,
+            {
+              player: data.player,
+              rank,
+              tone: rankTone(rank),
+              order,
+            },
+          ];
+        });
         setLatestPhotoUrl(data.photoUrl ?? null);
         if (data.won && data.secret) {
           setWonSecret(data.secret);
@@ -796,8 +816,10 @@ export function GhostKitGame() {
                 {closestFirst.map((g, i) => (
                   <li
                     key={`${g.order}-${g.player.id}`}
-                    className={`guess-row ${g.tone}`}
-                    style={{ animationDelay: `${Math.min(i, 8) * 0.04}s` }}
+                    className={`guess-row ${g.tone}${
+                      g.order === lastFreshOrderRef.current ? " fresh" : ""
+                    }`}
+                    style={{ animationDelay: `${Math.min(i, 10) * 0.06}s` }}
                   >
                     <span
                       className="guess-row-fill"
