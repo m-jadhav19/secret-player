@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { deriveSessionKey, sealJson, openJson } from "../src/lib/api-crypto.ts";
+import { deriveSessionKey, sealJson, openJson } from "../src/lib/api-crypto-shared.ts";
 
 const key = await deriveSessionKey("sess_test", "dev-secret-at-least-32-chars!!");
 const token = await sealJson({ r: 12, w: false }, key);

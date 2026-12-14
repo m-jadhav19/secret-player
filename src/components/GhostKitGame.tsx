@@ -9,6 +9,15 @@ import {
   useState,
 } from "react";
 import {
+  apiGet,
+  apiPost,
+  expandGuess,
+  expandPlayers,
+  expandPuzzle,
+  type PublicPlayer,
+  type ShortGuess,
+} from "@/lib/api-client";
+import {
   closeness,
   formatRank,
   playerSubtitle,
@@ -17,16 +26,7 @@ import {
   type RankTone,
 } from "@/lib/ui";
 
-type Player = {
-  id: string;
-  name: string;
-  nationality: string;
-  continent: string;
-  position: string;
-  line: string;
-  birthYear: number;
-  clubs: string[];
-};
+type Player = PublicPlayer;
 
 type PuzzleMeta = {
   puzzleId: string;
@@ -161,14 +161,12 @@ export function GhostKitGame() {
     setWonSecret(null);
     setQuery("");
     try {
-      const [playersRes, puzzleRes] = await Promise.all([
-        fetch("/api/players"),
-        fetch("/api/puzzle"),
+      const [playersRaw, puzzleRaw] = await Promise.all([
+        apiGet<{ pl: Player[] }>("p"),
+        apiGet<Parameters<typeof expandPuzzle>[0]>("z"),
       ]);
-      if (!playersRes.ok) throw new Error("Failed to load players");
-      if (!puzzleRes.ok) throw new Error("Failed to load puzzle");
-      const playersJson = (await playersRes.json()) as { players: Player[] };
-      const puzzleJson = (await puzzleRes.json()) as PuzzleMeta;
+      const playersJson = expandPlayers(playersRaw);
+      const puzzleJson = expandPuzzle(puzzleRaw) as PuzzleMeta;
       setPlayers(playersJson.players);
       setPuzzle(puzzleJson);
     } catch (e) {
@@ -185,13 +183,10 @@ export function GhostKitGame() {
     setWonSecret(null);
     setQuery("");
     try {
-      const res = await fetch("/api/puzzle", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: "session" }),
+      const puzzleRaw = await apiPost<Parameters<typeof expandPuzzle>[0]>("z", {
+        kd: "session",
       });
-      if (!res.ok) throw new Error("Failed to start session");
-      setPuzzle((await res.json()) as PuzzleMeta);
+      setPuzzle(expandPuzzle(puzzleRaw) as PuzzleMeta);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Session failed");
     } finally {
@@ -211,28 +206,23 @@ export function GhostKitGame() {
       setSuggestionsOpen(false);
       setQuery("");
       try {
-        const res = await fetch("/api/guess", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            playerId: player.id,
-            kind: puzzle.kind,
-            sessionId: puzzle.sessionId ?? undefined,
-          }),
+        const raw = await apiPost<ShortGuess>("g", {
+          pid: player.id,
+          kd: puzzle.kind,
+          sid: puzzle.sessionId ?? undefined,
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Guess failed");
-        const rank = data.rank as number;
+        const data = expandGuess(raw);
+        const rank = data.rank;
         setGuesses((prev) => [
           ...prev,
           {
-            player: data.player as Player,
+            player: data.player,
             rank,
             tone: rankTone(rank),
             order: prev.length + 1,
           },
         ]);
-        if (data.won && data.secret) setWonSecret(data.secret as Player);
+        if (data.won && data.secret) setWonSecret(data.secret);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Guess failed");
       } finally {
