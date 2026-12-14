@@ -645,13 +645,14 @@ export function GhostKitGame() {
             </section>
           ) : (
             <div className="empty-state">
+              <p className="empty-eyebrow">Daily</p>
               <h2 className="large-title">
-                {loading ? "Loading…" : "Find the secret"}
+                {loading ? "Finding today\u2019s ghost\u2026" : "Find the secret"}
               </h2>
               <p className="empty-hint">
                 {loading
-                  ? "Fetching today’s roster."
-                  : "Search a player and tap Guess. Lower ranks mean closer to the secret."}
+                  ? "Fetching today\u2019s roster."
+                  : "Guess by similarity rank. The secret is always #1."}
               </p>
             </div>
           )}

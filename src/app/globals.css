@@ -20,7 +20,7 @@
   --warm: #ff9f0a;
   --mid: #ffd60a;
   --cold: #64d2ff;
-  --fill-hot: rgba(48, 209, 88, 0.22);
+  --fill-hot: color-mix(in srgb, var(--accent) 22%, transparent);
   --fill-warm: rgba(255, 159, 10, 0.2);
   --fill-mid: rgba(255, 214, 10, 0.18);
   --fill-cold: rgba(100, 210, 255, 0.16);
@@ -65,6 +65,7 @@ input {
   margin: 0 auto;
   padding: 12px 20px calc(var(--dock-h) + 20px + var(--safe-bottom));
   position: relative;
+  overflow: visible;
 }
 
 .app.won {
@@ -78,6 +79,7 @@ input {
   gap: 12px;
   margin: 4px 0 28px;
   min-height: 44px;
+  overflow: visible;
 }
 
 .sp-mark {
@@ -85,6 +87,7 @@ input {
   height: 30px;
   flex-shrink: 0;
   color: var(--accent-soft);
+  overflow: visible;
 }
 
 .sp-brand {
@@ -330,6 +333,15 @@ input {
 /* Large title / empty */
 .empty-state {
   animation: rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.empty-eyebrow {
+  margin: 0 0 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--eyebrow);
 }
 
 .large-title {
@@ -674,6 +686,7 @@ input {
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   border-top: 1px solid var(--separator);
   z-index: 20;
+  overflow: visible;
   transition: border-color 0.22s ease, box-shadow 0.28s ease;
 }
 
