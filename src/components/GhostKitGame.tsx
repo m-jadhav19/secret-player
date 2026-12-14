@@ -95,6 +95,13 @@ function normalize(s: string) {
     .trim();
 }
 
+function playerInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
+}
+
 function PlayerPhoto({
   name,
   url,
@@ -125,12 +132,7 @@ function PlayerPhoto({
   if (!url || failed) {
     return (
       <span className={`player-photo-fallback ${size}`} aria-hidden="true">
-        <SecretPlayerLogo
-          variant="mark"
-          staticLogo
-          decorative
-          className="player-photo-mark"
-        />
+        {playerInitials(name)}
       </span>
     );
   }
@@ -795,12 +797,27 @@ export function GhostKitGame() {
       ? suggestions[activeSuggestion]
       : suggestions.find((p) => !isPlayerLocked(p.id));
 
+  const heroAura = !outcome && !pendingGuess && guesses.length === 0;
+
   return (
     <>
     <div
       className={`app${outcome === "won" ? " won celebrate" : outcome === "conceded" ? " conceded" : ""}`}
       {...(splashActive ? { inert: true } : {})}
     >
+      {!outcome ? (
+        <div
+          className={`stage-aura${heroAura ? " hero" : " tucked"}`}
+          aria-hidden="true"
+        >
+          <div className="stage-aura-wash" />
+          <SecretPlayerLogo
+            variant="full"
+            decorative
+            className="stage-aura-mark"
+          />
+        </div>
+      ) : null}
       <header className="sp-header">
         <SecretPlayerLogo
           variant="mark"
@@ -975,22 +992,46 @@ export function GhostKitGame() {
           ) : null}
 
           <div className="win-actions">
-            <button
-              type="button"
-              className="btn primary"
-              data-share-btn
-              onClick={() => void copyResult()}
-            >
-              {shareLabel}
-            </button>
-            <button
-              type="button"
-              className="btn ghost"
-              disabled={busy}
-              onClick={() => void startSession()}
-            >
-              Play again
-            </button>
+            <div className="win-actions-shell">
+              <button
+                type="button"
+                className="win-btn primary"
+                data-share-btn
+                onClick={() => void copyResult()}
+              >
+                <span className="win-btn-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"
+                      stroke="currentColor"
+                      strokeWidth="1.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
+                {shareLabel}
+              </button>
+              <button
+                type="button"
+                className="win-btn ghost"
+                disabled={busy}
+                onClick={() => void startSession()}
+              >
+                <span className="win-btn-icon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M4.5 12a7.5 7.5 0 0 1 12.7-5.4L20 4v6h-6l2.4-2.4A5.5 5.5 0 1 0 17.5 15"
+                      stroke="currentColor"
+                      strokeWidth="1.75"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
+                Play again
+              </button>
+            </div>
           </div>
         </div>
       ) : (
@@ -1044,23 +1085,78 @@ export function GhostKitGame() {
             </section>
           ) : (
             <div className="empty-state">
-              <div className="empty-wash" aria-hidden="true">
-                <SecretPlayerLogo
-                  variant="mark"
-                  staticLogo
-                  decorative
-                  className="empty-mark"
-                />
-              </div>
-              <p className="empty-eyebrow">Daily</p>
+              <p className="empty-eyebrow">
+                {puzzle?.kind === "session" ? "Random" : "Daily"}
+              </p>
               <h2 className="large-title">
-                {loading ? "Finding today\u2019s ghost\u2026" : "Find the secret"}
+                {loading
+                  ? "Finding today\u2019s ghost\u2026"
+                  : puzzle?.kind === "session"
+                    ? "Find a random secret"
+                    : "Find the secret"}
               </h2>
               <p className="empty-hint">
                 {loading
                   ? "Fetching today\u2019s roster."
                   : "Guess by similarity rank. The secret is always #1."}
               </p>
+              {!loading ? (
+                <div className="mode-switch" role="group" aria-label="Game mode">
+                  <button
+                    type="button"
+                    className={`mode-chip${puzzle?.kind === "daily" ? " active" : ""}`}
+                    aria-pressed={puzzle?.kind === "daily"}
+                    disabled={busy}
+                    onClick={() => void loadDaily()}
+                  >
+                    <span className="mode-chip-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                        <rect
+                          x="4"
+                          y="5"
+                          width="16"
+                          height="15"
+                          rx="2.5"
+                          stroke="currentColor"
+                          strokeWidth="1.75"
+                        />
+                        <path
+                          d="M8 3v4M16 3v4M4 10h16"
+                          stroke="currentColor"
+                          strokeWidth="1.75"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                    </span>
+                    Daily
+                  </button>
+                  <button
+                    type="button"
+                    className={`mode-chip${puzzle?.kind === "session" ? " active" : ""}`}
+                    aria-pressed={puzzle?.kind === "session"}
+                    disabled={busy}
+                    onClick={() => void startSession()}
+                  >
+                    <span className="mode-chip-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                        <path
+                          d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Z"
+                          stroke="currentColor"
+                          strokeWidth="1.75"
+                        />
+                        <path
+                          d="M12 7.5v4.2l2.8 1.8"
+                          stroke="currentColor"
+                          strokeWidth="1.75"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </span>
+                    Random
+                  </button>
+                </div>
+              ) : null}
             </div>
           )}
 
@@ -1243,7 +1339,9 @@ export function GhostKitGame() {
                 </label>
                 <button
                   type="button"
-                  className="guess-btn"
+                  className="guess-btn icon"
+                  aria-label="Guess"
+                  title="Guess"
                   disabled={
                     busy ||
                     loading ||
@@ -1259,7 +1357,13 @@ export function GhostKitGame() {
                     }
                   }}
                 >
-                  Guess
+                  <img
+                    src="/football-icon.png"
+                    alt=""
+                    width={22}
+                    height={22}
+                    decoding="async"
+                  />
                 </button>
               </div>
             </div>
