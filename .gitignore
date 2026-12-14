@@ -54,5 +54,14 @@ Desktop.ini
 .vscode/
 .cursor/
 
+# brainstorming companion
+.superpowers/
+
+# git worktrees
+.worktrees/
+
 # local leftovers
 legacy-static/
+
+.vercel
+.env*
