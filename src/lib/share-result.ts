@@ -36,7 +36,7 @@ export function buildShareText(input: {
   const heatmap = pathRanks.map(rankHeatEmoji).join("");
 
   return [
-    `SECRET PLAYER ${label}`,
+    `PLAYER UNKNOWN ${label}`,
     `${headline} in ${guessCount} guess${guessCount === 1 ? "" : "es"} (best #${best})`,
     heatmap,
   ].join("\n");

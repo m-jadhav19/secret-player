@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none" color="#2FE06B">
+  <!-- Static splash-geometry mark for title / brand use -->
+  <polygon points="120,32 196.21,76 196.21,164 120,208 43.79,164 43.79,76" stroke="currentColor" stroke-opacity="0.28" stroke-width="6" stroke-linejoin="round"/>
+  <polygon points="120,58 173.69,89 173.69,151 120,182 66.31,151 66.31,89" stroke="currentColor" stroke-opacity="0.5" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="120,86 149.44,103 149.44,137 120,154 90.56,137 90.56,103" stroke="currentColor" stroke-width="10" stroke-linejoin="round"/>
+  <circle cx="120" cy="120" r="11" fill="currentColor"/>
+</svg>
