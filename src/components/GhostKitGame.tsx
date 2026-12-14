@@ -22,6 +22,7 @@ import {
   type ShortHint,
 } from "@/lib/api-client";
 import {
+  clearDailyProgress,
   loadDailyProgress,
   saveDailyProgress,
   type StoredDailyProgress,
@@ -485,26 +486,39 @@ export function GhostKitGame() {
         puzzleJson.puzzleId
       ) {
         const stored = loadDailyProgress(puzzleJson.date);
-        if (stored && stored.puzzleId === puzzleJson.puzzleId) {
-          skipFreshFlashRef.current = true;
-          const restored: GuessRow[] = stored.guesses.map((g) => ({
-            player: g.player,
-            rank: g.rank,
-            order: g.order,
-            tone: rankTone(g.rank),
-          }));
-          setGuesses(restored);
-          setHintsLeft(stored.hintsLeft);
-          setHintUnlocks(stored.hintUnlocks);
-          if (stored.latestPhotoUrl != null) {
-            setLatestPhotoUrl(stored.latestPhotoUrl);
-          }
-          if (stored.outcome) {
-            setOutcome(stored.outcome);
-            if (stored.secret) {
-              setWonSecret(stored.secret);
-              setSecretPhotoUrl(stored.secretPhotoUrl ?? null);
-              setSecretClubLogos(stored.secretClubLogos ?? []);
+        if (stored) {
+          if (stored.puzzleId !== puzzleJson.puzzleId) {
+            clearDailyProgress();
+          } else {
+            try {
+              const restored: GuessRow[] = stored.guesses.map((g) => {
+                if (!g.player?.id || typeof g.rank !== "number") {
+                  throw new Error("invalid stored guess");
+                }
+                return {
+                  player: g.player,
+                  rank: g.rank,
+                  order: g.order,
+                  tone: rankTone(g.rank),
+                };
+              });
+              skipFreshFlashRef.current = true;
+              setGuesses(restored);
+              setHintsLeft(stored.hintsLeft);
+              setHintUnlocks(stored.hintUnlocks);
+              if (stored.latestPhotoUrl != null) {
+                setLatestPhotoUrl(stored.latestPhotoUrl);
+              }
+              if (stored.outcome) {
+                setOutcome(stored.outcome);
+                if (stored.secret) {
+                  setWonSecret(stored.secret);
+                  setSecretPhotoUrl(stored.secretPhotoUrl ?? null);
+                  setSecretClubLogos(stored.secretClubLogos ?? []);
+                }
+              }
+            } catch {
+              clearDailyProgress();
             }
           }
         }
