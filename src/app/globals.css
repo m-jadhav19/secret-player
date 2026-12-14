@@ -83,9 +83,9 @@ input {
 }
 
 .sp-mark {
-  width: 30px !important;
-  height: 30px !important;
-  flex: 0 0 30px;
+  width: 40px !important;
+  height: 40px !important;
+  flex: 0 0 40px;
   color: var(--accent-soft);
   overflow: visible;
 }
