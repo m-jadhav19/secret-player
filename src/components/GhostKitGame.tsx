@@ -35,6 +35,17 @@ import { useFinaleCeremony } from "@/components/FinaleCeremony";
 import { RankCounter } from "@/components/RankCounter";
 import { SecretPlayerLogo } from "@/components/SecretPlayerLogo";
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function queryFocusable(root: HTMLElement): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (el) =>
+      el.getAttribute("aria-hidden") !== "true" &&
+      !el.closest("[inert]"),
+  );
+}
+
 type Player = PublicPlayer;
 
 type PuzzleMeta = {
@@ -176,6 +187,15 @@ export function GhostKitGame() {
   const [latestPhotoUrl, setLatestPhotoUrl] = useState<string | null>(null);
   const [pendingGuess, setPendingGuess] = useState<Player | null>(null);
   const suggestionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const hintsTriggerRef = useRef<HTMLButtonElement>(null);
+  const concedeTriggerRef = useRef<HTMLButtonElement>(null);
+  const howTriggerRef = useRef<HTMLButtonElement>(null);
+  const hintDialogRef = useRef<HTMLDivElement>(null);
+  const concedeDialogRef = useRef<HTMLDivElement>(null);
+  const howDialogRef = useRef<HTMLFormElement>(null);
+  const prevHintsOpenRef = useRef(false);
+  const prevConcedeOpenRef = useRef(false);
+  const prevHowOpenRef = useRef(false);
   const finaleRef = useRef<HTMLDivElement>(null);
   const lastFreshOrderRef = useRef<number | null>(null);
   const prevGuessCountRef = useRef(0);
@@ -264,6 +284,107 @@ export function GhostKitGame() {
       block: "nearest",
     });
   }, [activeSuggestion]);
+
+  useEffect(() => {
+    const open = hintsOpen || concedeOpen || howOpen;
+    if (!open) return;
+
+    const activeDialog = (): HTMLElement | null => {
+      if (hintsOpen) return hintDialogRef.current;
+      if (concedeOpen) return concedeDialogRef.current;
+      if (howOpen) return howDialogRef.current;
+      return null;
+    };
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (hintsOpen) setHintsOpen(false);
+        else if (concedeOpen) setConcedeOpen(false);
+        else if (howOpen) setHowOpen(false);
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const dialog = activeDialog();
+      if (!dialog) return;
+      const focusable = queryFocusable(dialog);
+      if (!focusable.length) {
+        e.preventDefault();
+        return;
+      }
+      const first = focusable[0]!;
+      const last = focusable[focusable.length - 1]!;
+      if (e.shiftKey) {
+        if (
+          document.activeElement === first ||
+          !dialog.contains(document.activeElement)
+        ) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (
+        document.activeElement === last ||
+        !dialog.contains(document.activeElement)
+      ) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [hintsOpen, concedeOpen, howOpen]);
+
+  useEffect(() => {
+    if (prevHintsOpenRef.current && !hintsOpen) {
+      hintsTriggerRef.current?.focus();
+    }
+    let raf = 0;
+    if (hintsOpen) {
+      raf = requestAnimationFrame(() => {
+        const dialog = hintDialogRef.current;
+        if (!dialog) return;
+        const focusable = queryFocusable(dialog);
+        (focusable[0] ?? dialog).focus();
+      });
+    }
+    prevHintsOpenRef.current = hintsOpen;
+    return () => cancelAnimationFrame(raf);
+  }, [hintsOpen]);
+
+  useEffect(() => {
+    if (prevConcedeOpenRef.current && !concedeOpen) {
+      concedeTriggerRef.current?.focus();
+    }
+    let raf = 0;
+    if (concedeOpen) {
+      raf = requestAnimationFrame(() => {
+        const dialog = concedeDialogRef.current;
+        if (!dialog) return;
+        const focusable = queryFocusable(dialog);
+        (focusable[0] ?? dialog).focus();
+      });
+    }
+    prevConcedeOpenRef.current = concedeOpen;
+    return () => cancelAnimationFrame(raf);
+  }, [concedeOpen]);
+
+  useEffect(() => {
+    if (prevHowOpenRef.current && !howOpen) {
+      howTriggerRef.current?.focus();
+    }
+    let raf = 0;
+    if (howOpen) {
+      raf = requestAnimationFrame(() => {
+        const dialog = howDialogRef.current;
+        if (!dialog) return;
+        const focusable = queryFocusable(dialog);
+        (focusable[0] ?? dialog).focus();
+      });
+    }
+    prevHowOpenRef.current = howOpen;
+    return () => cancelAnimationFrame(raf);
+  }, [howOpen]);
 
   const pathRanks = useMemo(
     () => [...guesses].sort((a, b) => a.order - b.order).map((g) => g.rank),
@@ -492,8 +613,11 @@ export function GhostKitGame() {
           : suggestions.find((p) => !isPlayerLocked(p.id));
       if (pick && !isPlayerLocked(pick.id)) void submitGuess(pick);
     } else if (e.key === "Escape") {
-      setSuggestionsOpen(false);
-      setActiveSuggestion(-1);
+      const sheetOpen = hintsOpen || concedeOpen || howOpen;
+      if (!sheetOpen && dockFocused) {
+        setSuggestionsOpen(false);
+        setActiveSuggestion(-1);
+      }
     }
   }
 
@@ -552,6 +676,7 @@ export function GhostKitGame() {
                 </span>
               </span>
               <button
+                ref={hintsTriggerRef}
                 type="button"
                 className="icon-btn hint-icon-btn"
                 disabled={loading || busy || hintsLeft <= 0}
@@ -577,6 +702,7 @@ export function GhostKitGame() {
                 <span className="hint-badge">{hintsLeft}</span>
               </button>
               <button
+                ref={concedeTriggerRef}
                 type="button"
                 className="icon-btn concede-icon-btn"
                 disabled={loading || busy}
@@ -603,6 +729,7 @@ export function GhostKitGame() {
             </>
           ) : null}
           <button
+            ref={howTriggerRef}
             type="button"
             className="icon-btn"
             aria-label="How to play"
@@ -729,11 +856,16 @@ export function GhostKitGame() {
               className={`latest${pendingGuess ? " pending" : ""}`}
               aria-live="polite"
               aria-busy={pendingGuess ? true : undefined}
-              key={(pendingGuess ?? latest!.player).id}
+              key={`${(pendingGuess ?? latest!.player).id}-${pendingGuess ? "pending" : `settled-${latest!.order}`}`}
             >
               <p className="latest-label">
                 {pendingGuess ? "Checking guess" : "Latest guess"}
               </p>
+              {!pendingGuess && latest ? (
+                <p className="sr-only">
+                  {latest.player.name}, rank {formatRank(latest.rank)}
+                </p>
+              ) : null}
               <div className="latest-row">
                 <PlayerPhoto
                   name={(pendingGuess ?? latest!.player).name}
@@ -998,9 +1130,12 @@ export function GhostKitGame() {
           onClick={() => setHintsOpen(false)}
         >
           <div
+            ref={hintDialogRef}
             className="hint-sheet"
             role="dialog"
+            aria-modal="true"
             aria-labelledby="hint-sheet-title"
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
           >
             <h2 id="hint-sheet-title">Pick a hint</h2>
@@ -1043,9 +1178,12 @@ export function GhostKitGame() {
           onClick={() => setConcedeOpen(false)}
         >
           <div
+            ref={concedeDialogRef}
             className="modal-card concede-modal"
             role="dialog"
+            aria-modal="true"
             aria-labelledby="concede-title"
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
           >
             <h2 id="concede-title">Reveal the secret?</h2>
@@ -1078,11 +1216,16 @@ export function GhostKitGame() {
       {howOpen ? (
         <div className="modal-backdrop" role="presentation" onClick={() => setHowOpen(false)}>
           <form
+            ref={howDialogRef}
             className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="how-title"
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
             onSubmit={onHowSubmit}
           >
-            <h2>How to play</h2>
+            <h2 id="how-title">How to play</h2>
             <ol>
               <li>Search and guess soccer players.</li>
               <li>
