@@ -25,6 +25,8 @@ import {
   rankTone,
   type RankTone,
 } from "@/lib/ui";
+import { DailySplash } from "@/components/DailySplash";
+import { SecretPlayerLogo } from "@/components/SecretPlayerLogo";
 
 type Player = PublicPlayer;
 
@@ -52,18 +54,6 @@ function normalize(s: string) {
     .trim();
 }
 
-function BrandMark() {
-  return (
-    <svg className="sp-mark" viewBox="0 0 32 32" aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M16 2.5 28 9.2v13.6L16 29.5 4 22.8V9.2L16 2.5Zm0 3.2L7.2 10.5v11l8.8 4.8 8.8-4.8v-11L16 5.7Z"
-      />
-      <circle cx="16" cy="16" r="4.2" fill="currentColor" />
-    </svg>
-  );
-}
-
 export function GhostKitGame() {
   const [players, setPlayers] = useState<Player[]>([]);
   const [puzzle, setPuzzle] = useState<PuzzleMeta | null>(null);
@@ -79,6 +69,7 @@ export function GhostKitGame() {
   const [shareLabel, setShareLabel] = useState("Share result");
   const [dockFocused, setDockFocused] = useState(false);
   const [proximityPct, setProximityPct] = useState(0);
+  const [splashProgress, setSplashProgress] = useState(0);
   const suggestionRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const guessedById = useMemo(() => {
@@ -198,6 +189,22 @@ export function GhostKitGame() {
     void loadDaily();
   }, [loadDaily]);
 
+  useEffect(() => {
+    if (!loading) {
+      setSplashProgress(100);
+      return;
+    }
+    setSplashProgress(0);
+    const t1 = window.setTimeout(() => setSplashProgress(35), 600);
+    const t2 = window.setTimeout(() => setSplashProgress(70), 1200);
+    const t3 = window.setTimeout(() => setSplashProgress(90), 1800);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+    };
+  }, [loading]);
+
   const submitGuess = useCallback(
     async (player: Player) => {
       if (!puzzle || busy || wonSecret || guessedById.has(player.id)) return;
@@ -290,9 +297,10 @@ export function GhostKitGame() {
     activeSuggestion >= 0 ? suggestions[activeSuggestion] : suggestions.find((p) => !guessedById.has(p.id));
 
   return (
+    <>
     <div className={`app${wonSecret ? " won celebrate" : ""}`}>
       <header className="sp-header">
-        <BrandMark />
+        <SecretPlayerLogo variant="mark" className="sp-mark" decorative />
         <h1 className="sp-brand">Secret Player</h1>
         {!wonSecret ? (
           <span className="guess-pill" key={guesses.length}>
@@ -573,5 +581,7 @@ export function GhostKitGame() {
         </div>
       ) : null}
     </div>
+    <DailySplash loading={loading} progress={splashProgress} onDone={() => {}} />
+    </>
   );
 }

@@ -10,12 +10,13 @@
   --tertiary-label: rgba(235, 235, 245, 0.3);
   --separator: rgba(84, 84, 88, 0.65);
   --separator-opaque: #38383a;
-  /* System green accent on dark */
-  --accent: #30d158;
-  --accent-soft: #30d158;
-  --accent-fill: rgba(48, 209, 88, 0.2);
+  /* Brand green — radar logo #2FE06B */
+  --accent: #2fe06b;
+  --accent-soft: #2fe06b;
+  --accent-fill: rgba(47, 224, 107, 0.2);
   --accent-on: #00330f;
-  --hot: #30d158;
+  --hot: #2fe06b;
+  --eyebrow: rgba(235, 235, 245, 0.78);
   --warm: #ff9f0a;
   --mid: #ffd60a;
   --cold: #64d2ff;
@@ -811,6 +812,151 @@ input {
   to { opacity: 1; }
 }
 
+@keyframes sp-splash-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Daily splash stage */
+.sp-splash-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow: hidden;
+}
+
+.sp-splash-stage.exiting {
+  opacity: 0;
+  transform: translateY(-6px);
+  transition:
+    opacity 0.32s ease,
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.sp-splash-stack {
+  width: min(420px, 100%);
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-width: 0;
+}
+
+.sp-splash-logo-wrap {
+  width: min(220px, 58vw);
+  height: min(220px, 58vw);
+  min-width: 160px;
+  min-height: 160px;
+  color: var(--accent);
+  margin-bottom: 22px;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.sp-splash-eyebrow {
+  margin: 0 0 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--eyebrow);
+  opacity: 0;
+}
+
+.sp-splash-title {
+  margin: 0;
+  font-size: clamp(1.55rem, 4.5vw, 1.85rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  color: var(--label);
+  opacity: 0;
+  white-space: nowrap;
+}
+
+.sp-splash-status {
+  margin: 16px 0 0;
+  font-size: 0.9rem;
+  color: var(--secondary-label);
+  opacity: 0;
+}
+
+.sp-splash-tagline {
+  margin: 14px 0 0;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  color: var(--secondary-label);
+  max-width: 22rem;
+  opacity: 0;
+  display: none;
+}
+
+.sp-splash-cta {
+  margin-top: 22px;
+  opacity: 0;
+  display: none;
+}
+
+.sp-splash-stage.loading .sp-splash-eyebrow {
+  animation: sp-splash-fade-up 0.4s ease 0.2s both;
+}
+
+.sp-splash-stage.loading .sp-splash-title {
+  animation: sp-splash-fade-up 0.4s ease 0.28s both;
+}
+
+.sp-splash-stage.loading .sp-splash-status {
+  animation: sp-splash-fade-up 0.4s ease 0.36s both;
+}
+
+.sp-splash-stage.hero .sp-splash-status {
+  display: none;
+}
+
+.sp-splash-stage.hero .sp-splash-tagline,
+.sp-splash-stage.hero .sp-splash-cta {
+  display: block;
+}
+
+.sp-splash-stage.hero .sp-splash-eyebrow {
+  opacity: 1;
+}
+
+.sp-splash-stage.hero .sp-splash-title {
+  opacity: 1;
+  font-size: clamp(2rem, 6vw, 2.6rem);
+  transition: font-size 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sp-splash-stage.hero .sp-splash-logo-wrap {
+  width: min(260px, 62vw);
+  height: min(260px, 62vw);
+  transition:
+    width 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sp-splash-stage.hero .sp-splash-tagline {
+  animation: sp-splash-fade-up 0.35s ease 0.55s both;
+}
+
+.sp-splash-stage.hero .sp-splash-cta {
+  animation: sp-splash-fade-up 0.35s ease 0.65s both;
+}
+
 @media (min-width: 720px) {
   .app {
     max-width: 560px;
@@ -822,6 +968,21 @@ input {
   *, *::before, *::after {
     animation: none !important;
     transition: none !important;
+  }
+
+  .sp-splash-stage.loading .sp-splash-eyebrow,
+  .sp-splash-stage.loading .sp-splash-title,
+  .sp-splash-stage.loading .sp-splash-status,
+  .sp-splash-stage.hero .sp-splash-tagline,
+  .sp-splash-stage.hero .sp-splash-cta,
+  .sp-splash-stage.hero .sp-splash-title {
+    opacity: 1 !important;
+    transform: none !important;
+    font-size: clamp(2rem, 6vw, 2.6rem);
+  }
+
+  .sp-splash-stage.exiting {
+    opacity: 0 !important;
   }
 
   .proximity > span,
