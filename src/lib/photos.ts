@@ -69,7 +69,7 @@ async function upsertPhoto(
   );
 }
 
-async function playerInTopLeague(apiPlayerId: number): Promise<boolean> {
+async function playerInTopLeague(apiPlayerId: number): Promise<boolean | null> {
   const season = currentSeasonYear();
   for (const leagueId of TOP_LEAGUE_IDS) {
     const rows = await apiFootballGet<{ player?: { id?: number } }>("/players", {
@@ -77,11 +77,13 @@ async function playerInTopLeague(apiPlayerId: number): Promise<boolean> {
       league: leagueId,
       season,
     });
-    if (rows?.some((row) => row.player?.id === apiPlayerId)) return true;
+    if (rows === null) return null;
+    if (rows.some((row) => row.player?.id === apiPlayerId)) return true;
   }
 
   const teams = await apiFootballGet<TeamSeason>("/players/teams", { player: apiPlayerId });
-  if (!teams?.length) return false;
+  if (teams === null) return null;
+  if (!teams.length) return false;
   for (const entry of teams) {
     const teamId = entry.team?.id;
     if (!teamId) continue;
@@ -91,7 +93,8 @@ async function playerInTopLeague(apiPlayerId: number): Promise<boolean> {
         league: leagueId,
         season,
       });
-      if (check?.some((row) => row.team?.id === teamId)) return true;
+      if (check === null) return null;
+      if (check.some((row) => row.team?.id === teamId)) return true;
     }
   }
   return false;
@@ -126,6 +129,7 @@ async function matchPlayerPhoto(player: Player): Promise<PhotoMatchOutcome> {
   const toVerify = candidates.slice(0, MAX_TOP_LEAGUE_VERIFY_CANDIDATES);
   for (const profile of toVerify) {
     const inTop = await playerInTopLeague(profile.id);
+    if (inTop === null) return { status: "aborted" };
     if (!inTop) continue;
     const url = profile.photo?.trim() || playerPhotoMediaUrl(profile.id);
     return { status: "matched", id: profile.id, url };
@@ -160,6 +164,7 @@ export async function resolvePlayerPhoto(player: Player): Promise<string | null>
     if (outcome.status === "unmatched") {
       await upsertPhoto(player.id, "unmatched", null, null);
     }
+    // aborted: do not cache unmatched
     return null;
   } catch {
     return null;

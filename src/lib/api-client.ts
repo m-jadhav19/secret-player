@@ -38,50 +38,74 @@ export type ShortGuess = {
 let sessionKey: CryptoKey | null = null;
 let ready: Promise<void> | null = null;
 
+function clearApiSession() {
+  sessionKey = null;
+  ready = null;
+}
+
 export async function ensureApiSession() {
   if (sessionKey) return;
   if (!ready) {
     ready = (async () => {
-      const res = await fetch("/api/e", { method: "POST", credentials: "include" });
-      const data = (await res.json()) as { sid?: string; k?: string; e?: string };
-      if (!res.ok || !data.k) {
-        throw new Error(data.e || "session bootstrap failed");
+      try {
+        const res = await fetch("/api/e", { method: "POST", credentials: "include" });
+        const data = (await res.json()) as { sid?: string; k?: string; e?: string };
+        if (!res.ok || !data.k) {
+          throw new Error(data.e || "session bootstrap failed");
+        }
+        sessionKey = await importRawAesKey(data.k);
+      } catch (err) {
+        ready = null;
+        throw err;
       }
-      sessionKey = await importRawAesKey(data.k);
     })();
   }
   return ready;
 }
 
-export async function apiGet<T>(slug: "p" | "z"): Promise<T> {
-  await ensureApiSession();
-  const res = await fetch(`/api/${slug}`, { credentials: "include" });
-  const json = (await res.json()) as { p?: string; e?: string };
-  if (!res.ok || !json.p) {
-    throw new Error(json.e || "request failed");
+async function withSessionRetry<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch {
+    clearApiSession();
+    await ensureApiSession();
+    return await fn();
   }
-  return openJson<T>(json.p, sessionKey!);
+}
+
+export async function apiGet<T>(slug: "p" | "z"): Promise<T> {
+  return withSessionRetry(async () => {
+    await ensureApiSession();
+    const res = await fetch(`/api/${slug}`, { credentials: "include" });
+    const json = (await res.json()) as { p?: string; e?: string };
+    if (!res.ok || !json.p) {
+      throw new Error(json.e || "request failed");
+    }
+    return openJson<T>(json.p, sessionKey!);
+  });
 }
 
 type ApiSlug = "z" | "g" | "h" | "c" | "e";
 
 export async function apiPost<T>(slug: ApiSlug, body?: unknown): Promise<T> {
-  await ensureApiSession();
-  const p = await sealJson(body ?? {}, sessionKey!);
-  const res = await fetch(`/api/${slug}`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ p }),
+  return withSessionRetry(async () => {
+    await ensureApiSession();
+    const p = await sealJson(body ?? {}, sessionKey!);
+    const res = await fetch(`/api/${slug}`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ p }),
+    });
+    const json = (await res.json()) as { p?: string; e?: string };
+    if (!res.ok) {
+      throw new Error(json.e || "request failed");
+    }
+    if (!json.p) {
+      throw new Error("missing payload");
+    }
+    return openJson<T>(json.p, sessionKey!);
   });
-  const json = (await res.json()) as { p?: string; e?: string };
-  if (!res.ok) {
-    throw new Error(json.e || "request failed");
-  }
-  if (!json.p) {
-    throw new Error("missing payload");
-  }
-  return openJson<T>(json.p, sessionKey!);
 }
 
 export function expandPlayers(d: ShortPlayers) {

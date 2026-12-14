@@ -1,6 +1,7 @@
 export {
   b64url,
   deriveSessionKey,
+  deriveSessionKeyMaterial,
   fromB64url,
   generateRawAesKey,
   importRawAesKey,

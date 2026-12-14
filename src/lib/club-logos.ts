@@ -85,35 +85,52 @@ async function resolveClubLogo(clubName: string): Promise<string | null> {
     .filter((row): row is { team: TeamHit["team"]; score: number } => row !== null)
     .sort((a, b) => b.score - a.score);
 
-  let pick = ranked[0]?.team ?? null;
+  const initialScore = ranked[0]?.score ?? 0;
+  const strongMatch = initialScore >= 3;
+  let pick = strongMatch ? (ranked[0]?.team ?? null) : null;
+  let top6Matched = false;
+  let top6HadError = false;
 
-  if (!pick || ranked[0]!.score < 3) {
+  if (!strongMatch) {
     for (const leagueId of TOP_LEAGUE_IDS) {
       const inLeague = await apiFootballGet<TeamHit>("/teams", {
         search: clubName,
         league: leagueId,
         season,
       });
-      const exact = inLeague?.find((row) => clubKey(row.team.name) === normalizedTarget);
+      if (inLeague === null) {
+        top6HadError = true;
+        continue;
+      }
+      const exact = inLeague.find((row) => clubKey(row.team.name) === normalizedTarget);
       if (exact?.team) {
         pick = exact.team;
+        top6Matched = true;
         break;
       }
-      const fuzzy = inLeague?.find((row) => clubKey(row.team.name).includes(normalizedTarget));
+      const fuzzy = inLeague.find((row) => clubKey(row.team.name).includes(normalizedTarget));
       if (fuzzy?.team) {
         pick = fuzzy.team;
+        top6Matched = true;
         break;
       }
+    }
+    if (!pick && !top6HadError && ranked[0]?.team) {
+      pick = ranked[0].team;
     }
   }
 
   if (!pick?.id) {
-    await upsertLogo(key, "unmatched", null, null);
+    if (!top6HadError) {
+      await upsertLogo(key, "unmatched", null, null);
+    }
     return null;
   }
 
   const logoUrl = pick.logo?.trim() || teamLogoMediaUrl(pick.id);
-  await upsertLogo(key, "matched", pick.id, logoUrl);
+  if (strongMatch || top6Matched) {
+    await upsertLogo(key, "matched", pick.id, logoUrl);
+  }
   return logoUrl;
 }
 

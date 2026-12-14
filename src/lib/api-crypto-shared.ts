@@ -40,21 +40,42 @@ export function fromB64url(s: string): Uint8Array {
   return out;
 }
 
-export async function deriveSessionKey(sessionId: string, serverSecret: string) {
+async function hkdfSessionRaw(sessionId: string, serverSecret: string): Promise<Uint8Array> {
   const material = await getSubtle().importKey(
     "raw",
     enc.encode(serverSecret),
     "HKDF",
     false,
-    ["deriveKey"],
+    ["deriveBits"],
   );
-  return getSubtle().deriveKey(
+  const bits = await getSubtle().deriveBits(
     { name: "HKDF", hash: "SHA-256", salt: enc.encode("sp-api-v1"), info: enc.encode(sessionId) },
     material,
+    256,
+  );
+  return new Uint8Array(bits);
+}
+
+export async function deriveSessionKey(sessionId: string, serverSecret: string) {
+  const raw = await hkdfSessionRaw(sessionId, serverSecret);
+  return getSubtle().importKey(
+    "raw",
+    raw as unknown as BufferSource,
     { name: "AES-GCM", length: 256 },
     false,
     ["encrypt", "decrypt"],
   );
+}
+
+/** Deterministic per sid + secret — same material on every instance. */
+export async function deriveSessionKeyMaterial(
+  sessionId: string,
+  serverSecret: string,
+): Promise<{ key: CryptoKey; b64: string }> {
+  const raw = await hkdfSessionRaw(sessionId, serverSecret);
+  const b64 = b64url(raw);
+  const key = await importRawAesKey(b64);
+  return { key, b64 };
 }
 
 export async function importRawAesKey(b64urlKey: string): Promise<CryptoKey> {

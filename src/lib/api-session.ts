@@ -1,26 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { generateRawAesKey, importRawAesKey, openJson, sealJson } from "@/lib/api-crypto";
+import { deriveSessionKeyMaterial, openJson, sealJson } from "@/lib/api-crypto";
 
 export const SESSION_COOKIE = "sp_sid";
-
-const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
 const DEV_SECRET_FALLBACK = "sp-api-dev-secret-fallback-32chars-min!!";
 
 let devSecretWarned = false;
-
-type StoredSession = { keyB64: string; expiresAt: number };
-
-/** In-memory sid → AES key (24h TTL). Replace with Postgres for multi-instance. */
-const sessionStore = new Map<string, StoredSession>();
-
-function pruneExpiredSessions() {
-  const now = Date.now();
-  for (const [sid, row] of sessionStore) {
-    if (row.expiresAt <= now) sessionStore.delete(sid);
-  }
-}
 
 function getServerSecret(): string {
   const fromEnv = process.env.SP_API_SECRET;
@@ -67,29 +53,17 @@ function buildSessionCookie(sessionId: string): string {
 export async function getOrCreateSession(
   request: Request,
 ): Promise<{ sessionId: string; key: CryptoKey; keyB64: string; setCookie?: string }> {
-  void getServerSecret();
-  pruneExpiredSessions();
+  const secret = getServerSecret();
 
   let sessionId = readCookie(request, SESSION_COOKIE);
   let setCookie: string | undefined;
 
-  if (sessionId) {
-    const stored = sessionStore.get(sessionId);
-    if (stored && stored.expiresAt > Date.now()) {
-      const key = await importRawAesKey(stored.keyB64);
-      return { sessionId, key, keyB64: stored.keyB64, setCookie };
-    }
-  }
-
   if (!sessionId) {
     sessionId = randomUUID();
     setCookie = buildSessionCookie(sessionId);
-  } else if (!sessionStore.has(sessionId)) {
-    setCookie = buildSessionCookie(sessionId);
   }
 
-  const { key, b64: keyB64 } = await generateRawAesKey();
-  sessionStore.set(sessionId, { keyB64, expiresAt: Date.now() + SESSION_TTL_MS });
+  const { key, b64: keyB64 } = await deriveSessionKeyMaterial(sessionId, secret);
 
   return { sessionId, key, keyB64, setCookie };
 }
