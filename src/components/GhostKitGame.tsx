@@ -476,37 +476,39 @@ export function GhostKitGame() {
       <header className="sp-header">
         <SecretPlayerLogo variant="mark" className="sp-mark" decorative />
         <h1 className="sp-brand">Secret Player</h1>
-        {!outcome ? (
-          <>
-            <span className="guess-pill" key={guesses.length}>
-              {guesses.length} guess{guesses.length === 1 ? "" : "es"}
-            </span>
-            <button
-              type="button"
-              className="hint-trigger"
-              disabled={loading || busy || hintsLeft <= 0}
-              onClick={() => setHintsOpen(true)}
-            >
-              Hints {hintsLeft}
-            </button>
-            <button
-              type="button"
-              className="concede-trigger"
-              disabled={loading || busy}
-              onClick={() => setConcedeOpen(true)}
-            >
-              Concede
-            </button>
-          </>
-        ) : null}
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="How to play"
-          onClick={() => setHowOpen(true)}
-        >
-          ?
-        </button>
+        <div className="sp-header-actions">
+          {!outcome ? (
+            <>
+              <span className="guess-pill" key={guesses.length}>
+                {guesses.length} guess{guesses.length === 1 ? "" : "es"}
+              </span>
+              <button
+                type="button"
+                className="hint-trigger"
+                disabled={loading || busy || hintsLeft <= 0}
+                onClick={() => setHintsOpen(true)}
+              >
+                Hints {hintsLeft}
+              </button>
+              <button
+                type="button"
+                className="concede-trigger"
+                disabled={loading || busy}
+                onClick={() => setConcedeOpen(true)}
+              >
+                Concede
+              </button>
+            </>
+          ) : null}
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="How to play"
+            onClick={() => setHowOpen(true)}
+          >
+            ?
+          </button>
+        </div>
       </header>
 
       {error ? (
