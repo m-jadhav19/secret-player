@@ -30,6 +30,7 @@ import {
   type RankTone,
 } from "@/lib/ui";
 import { DailySplash } from "@/components/DailySplash";
+import { RankCounter } from "@/components/RankCounter";
 import { SecretPlayerLogo } from "@/components/SecretPlayerLogo";
 
 type Player = PublicPlayer;
@@ -74,13 +75,6 @@ function normalize(s: string) {
     .trim();
 }
 
-function playerInitials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return "?";
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
-}
-
 function PlayerPhoto({
   name,
   url,
@@ -90,20 +84,41 @@ function PlayerPhoto({
   url?: string | null;
   size: "lg" | "sm";
 }) {
-  if (url) {
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setLoaded(false);
+    setFailed(false);
+  }, [url]);
+
+  if (!url || failed) {
     return (
+      <span className={`player-photo-fallback ${size}`} aria-hidden="true">
+        <SecretPlayerLogo
+          variant="mark"
+          staticLogo
+          decorative
+          className="player-photo-mark"
+        />
+      </span>
+    );
+  }
+
+  return (
+    <span className={`player-photo-wrap ${size}`}>
+      {!loaded ? (
+        <span className={`player-photo-skeleton ${size}`} aria-hidden="true" />
+      ) : null}
       <img
-        className={`player-photo ${size}`}
+        className={`player-photo ${size}${loaded ? " ready" : ""}`}
         src={url}
         alt={name}
         loading="lazy"
         decoding="async"
+        onLoad={() => setLoaded(true)}
+        onError={() => setFailed(true)}
       />
-    );
-  }
-  return (
-    <span className={`player-photo-fallback ${size}`} aria-hidden="true">
-      {playerInitials(name)}
     </span>
   );
 }
@@ -147,6 +162,7 @@ export function GhostKitGame() {
     { name: string; logoUrl?: string }[]
   >([]);
   const [latestPhotoUrl, setLatestPhotoUrl] = useState<string | null>(null);
+  const [pendingGuess, setPendingGuess] = useState<Player | null>(null);
   const suggestionRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const usedHintKinds = useMemo(
@@ -159,6 +175,11 @@ export function GhostKitGame() {
     for (const g of guesses) map.set(g.player.id, g);
     return map;
   }, [guesses]);
+
+  const isPlayerLocked = useCallback(
+    (id: string) => guessedById.has(id) || pendingGuess?.id === id,
+    [guessedById, pendingGuess],
+  );
 
   const suggestions = useMemo(() => {
     const q = normalize(query);
@@ -193,7 +214,7 @@ export function GhostKitGame() {
 
   // Animate proximity bar from 0 → target on each new guess
   useEffect(() => {
-    if (!latest) {
+    if (!latest || pendingGuess) {
       setProximityPct(0);
       return;
     }
@@ -207,7 +228,7 @@ export function GhostKitGame() {
       cancelAnimationFrame(raf1);
       cancelAnimationFrame(raf2);
     };
-  }, [latest, playerCount]);
+  }, [latest, playerCount, pendingGuess]);
 
   // Keep keyboard-highlighted suggestion in view
   useEffect(() => {
@@ -247,6 +268,7 @@ export function GhostKitGame() {
     setSecretPhotoUrl(null);
     setSecretClubLogos([]);
     setLatestPhotoUrl(null);
+    setPendingGuess(null);
     try {
       const [playersRaw, puzzleRaw] = await Promise.all([
         apiGet<{ pl: Player[] }>("p"),
@@ -277,6 +299,7 @@ export function GhostKitGame() {
     setSecretPhotoUrl(null);
     setSecretClubLogos([]);
     setLatestPhotoUrl(null);
+    setPendingGuess(null);
     try {
       const puzzleRaw = await apiPost<Parameters<typeof expandPuzzle>[0]>("z", {
         kd: "session",
@@ -311,11 +334,14 @@ export function GhostKitGame() {
 
   const submitGuess = useCallback(
     async (player: Player) => {
-      if (!puzzle || busy || outcome || guessedById.has(player.id)) return;
+      if (!puzzle || busy || outcome || isPlayerLocked(player.id)) return;
       setBusy(true);
       setError(null);
       setSuggestionsOpen(false);
       setQuery("");
+      setPendingGuess(player);
+      setLatestPhotoUrl(null);
+      setProximityPct(0);
       try {
         const raw = await apiPost<ShortGuess>("g", {
           pid: player.id,
@@ -343,10 +369,11 @@ export function GhostKitGame() {
       } catch (e) {
         setError(e instanceof Error ? e.message : "Guess failed");
       } finally {
+        setPendingGuess(null);
         setBusy(false);
       }
     },
-    [puzzle, busy, outcome, guessedById],
+    [puzzle, busy, outcome, isPlayerLocked],
   );
 
   const concedePuzzle = useCallback(async () => {
@@ -427,8 +454,8 @@ export function GhostKitGame() {
       const pick =
         activeSuggestion >= 0 && suggestions[activeSuggestion]
           ? suggestions[activeSuggestion]!
-          : suggestions.find((p) => !guessedById.has(p.id));
-      if (pick && !guessedById.has(pick.id)) void submitGuess(pick);
+          : suggestions.find((p) => !isPlayerLocked(p.id));
+      if (pick && !isPlayerLocked(pick.id)) void submitGuess(pick);
     } else if (e.key === "Escape") {
       setSuggestionsOpen(false);
       setActiveSuggestion(-1);
@@ -465,7 +492,9 @@ export function GhostKitGame() {
   }
 
   const selectedSuggestion =
-    activeSuggestion >= 0 ? suggestions[activeSuggestion] : suggestions.find((p) => !guessedById.has(p.id));
+    activeSuggestion >= 0
+      ? suggestions[activeSuggestion]
+      : suggestions.find((p) => !isPlayerLocked(p.id));
 
   return (
     <>
@@ -474,29 +503,71 @@ export function GhostKitGame() {
       {...(splashActive ? { inert: true } : {})}
     >
       <header className="sp-header">
-        <SecretPlayerLogo variant="mark" className="sp-mark" decorative />
-        <h1 className="sp-brand">Secret Player</h1>
+        <SecretPlayerLogo
+          variant="mark"
+          staticLogo
+          className="sp-mark"
+          decorative
+        />
+        <h1 className="sp-brand">Player Unknown</h1>
         <div className="sp-header-actions">
           {!outcome ? (
             <>
               <span className="guess-pill" key={guesses.length}>
-                {guesses.length} guess{guesses.length === 1 ? "" : "es"}
+                {guesses.length}
+                <span className="guess-pill-label">
+                  {" "}
+                  guess{guesses.length === 1 ? "" : "es"}
+                </span>
               </span>
               <button
                 type="button"
-                className="hint-trigger"
+                className="icon-btn hint-icon-btn"
                 disabled={loading || busy || hintsLeft <= 0}
                 onClick={() => setHintsOpen(true)}
+                aria-label={`Hints, ${hintsLeft} remaining`}
+                title="Hints"
               >
-                Hints {hintsLeft}
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.7.5 1.1 1.1 1.2 1.9h4.6c.1-.8.5-1.4 1.2-1.9A6 6 0 0 0 12 3Z"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <span className="hint-badge">{hintsLeft}</span>
               </button>
               <button
                 type="button"
-                className="concede-trigger"
+                className="icon-btn concede-icon-btn"
                 disabled={loading || busy}
                 onClick={() => setConcedeOpen(true)}
+                aria-label="Concede"
+                title="Concede"
               >
-                Concede
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M5 21V4M5 4h9l-1.5 3.5L14 11H5"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
               </button>
             </>
           ) : null}
@@ -620,33 +691,57 @@ export function GhostKitGame() {
         </>
       ) : (
         <>
-          {latest ? (
+          {pendingGuess || latest ? (
             <section
-              className="latest"
+              className={`latest${pendingGuess ? " pending" : ""}`}
               aria-live="polite"
-              key={`latest-${latest.order}`}
+              aria-busy={pendingGuess ? true : undefined}
+              key={(pendingGuess ?? latest!.player).id}
             >
-              <p className="latest-label">Latest guess</p>
+              <p className="latest-label">
+                {pendingGuess ? "Checking guess" : "Latest guess"}
+              </p>
               <div className="latest-row">
                 <PlayerPhoto
-                  name={latest.player.name}
-                  url={latestPhotoUrl}
+                  name={(pendingGuess ?? latest!.player).name}
+                  url={pendingGuess ? null : latestPhotoUrl}
                   size="sm"
                 />
                 <div className="latest-copy">
-                  <h2 className="latest-name">{latest.player.name}</h2>
-                  <p className="latest-meta">{playerSearchMeta(latest.player)}</p>
+                  <h2 className="latest-name">
+                    {(pendingGuess ?? latest!.player).name}
+                  </h2>
+                  <p className="latest-meta">
+                    {playerSearchMeta(pendingGuess ?? latest!.player)}
+                  </p>
                 </div>
-                <div className={`latest-rank ${latest.tone}`}>
-                  {formatRank(latest.rank)}
-                </div>
+                <RankCounter
+                  pending={Boolean(pendingGuess)}
+                  rank={pendingGuess ? null : latest!.rank}
+                  tone={pendingGuess ? undefined : latest!.tone}
+                />
               </div>
-              <div className={`proximity ${latest.tone}`} aria-hidden="true">
-                <span style={{ width: `${proximityPct}%` }} />
+              <div
+                className={`proximity${pendingGuess ? " pending" : ` ${latest!.tone}`}`}
+                aria-hidden="true"
+              >
+                <span
+                  style={
+                    pendingGuess ? undefined : { width: `${proximityPct}%` }
+                  }
+                />
               </div>
             </section>
           ) : (
             <div className="empty-state">
+              <div className="empty-wash" aria-hidden="true">
+                <SecretPlayerLogo
+                  variant="mark"
+                  staticLogo
+                  decorative
+                  className="empty-mark"
+                />
+              </div>
               <p className="empty-eyebrow">Daily</p>
               <h2 className="large-title">
                 {loading ? "Finding today\u2019s ghost\u2026" : "Find the secret"}
@@ -707,92 +802,154 @@ export function GhostKitGame() {
             </>
           ) : null}
 
-          <div className={`dock${dockFocused ? " focused" : ""}`}>
-            {suggestionsOpen && query.trim() && suggestions.length > 0 ? (
-              <ul className="suggestions" role="listbox" id="suggestions">
-                {suggestions.map((p, i) => {
-                  const prior = guessedById.get(p.id);
-                  return (
-                    <li key={p.id} role="option" aria-selected={i === activeSuggestion}>
-                      <button
-                        type="button"
-                        id={`suggestion-${p.id}`}
-                        ref={(el) => {
-                          suggestionRefs.current[i] = el;
-                        }}
-                        aria-selected={i === activeSuggestion}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onMouseEnter={() => setActiveSuggestion(i)}
-                        onClick={() => {
-                          if (prior) return;
-                          void submitGuess(p);
-                        }}
-                      >
-                        <span>
-                          <span className="name">{p.name}</span>
-                          <span className="meta">{playerSearchMeta(p)}</span>
-                        </span>
-                        {prior ? (
-                          <span className="already">
-                            Already guessed · #{formatRank(prior.rank)}
-                          </span>
-                        ) : null}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+          <div
+            className={`dock${dockFocused ? " focused" : ""}${!loading ? " ready" : ""}${
+              suggestionsOpen && query.trim() ? " open" : ""
+            }`}
+          >
+            {suggestionsOpen && query.trim() ? (
+              <div className="suggestions-panel">
+                {suggestions.length > 0 ? (
+                  <>
+                    <div className="suggestions-head">
+                      <span>Matches</span>
+                      <span className="suggestions-count">{suggestions.length}</span>
+                    </div>
+                    <ul className="suggestions" role="listbox" id="suggestions">
+                      {suggestions.map((p, i) => {
+                        const prior = guessedById.get(p.id);
+                        const locked = Boolean(prior) || pendingGuess?.id === p.id;
+                        return (
+                          <li
+                            key={p.id}
+                            role="option"
+                            aria-selected={i === activeSuggestion}
+                          >
+                            <button
+                              type="button"
+                              id={`suggestion-${p.id}`}
+                              className={locked ? "used" : undefined}
+                              ref={(el) => {
+                                suggestionRefs.current[i] = el;
+                              }}
+                              aria-selected={i === activeSuggestion}
+                              disabled={locked}
+                              onMouseDown={(e) => e.preventDefault()}
+                              onMouseEnter={() => setActiveSuggestion(i)}
+                              onClick={() => {
+                                if (locked) return;
+                                void submitGuess(p);
+                              }}
+                            >
+                              <span className="suggestion-copy">
+                                <span className="name">{p.name}</span>
+                                <span className="meta">{playerSearchMeta(p)}</span>
+                              </span>
+                              {prior ? (
+                                <span className="already">
+                                  #{formatRank(prior.rank)}
+                                </span>
+                              ) : pendingGuess?.id === p.id ? (
+                                <span className="already">…</span>
+                              ) : (
+                                <span className="suggestion-go" aria-hidden="true">
+                                  <img
+                                    src="/football-icon.png"
+                                    alt=""
+                                    width={22}
+                                    height={22}
+                                    decoding="async"
+                                  />
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                ) : (
+                  <p className="suggestions-empty" id="suggestions" role="status">
+                    No players match “{query.trim()}”
+                  </p>
+                )}
+              </div>
             ) : null}
-            <div className="dock-row">
-              <input
-                className="dock-input"
-                type="search"
-                autoComplete="off"
-                name="player-search"
-                spellCheck={false}
-                placeholder={loading ? "Loading…" : "Search players"}
-                disabled={loading}
-                value={query}
-                aria-autocomplete="list"
-                aria-expanded={suggestionsOpen && suggestions.length > 0}
-                aria-controls="suggestions"
-                aria-activedescendant={
-                  activeSuggestion >= 0 && suggestions[activeSuggestion]
-                    ? `suggestion-${suggestions[activeSuggestion]!.id}`
-                    : undefined
-                }
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setSuggestionsOpen(true);
-                  setActiveSuggestion(-1);
-                }}
-                onFocus={() => {
-                  setDockFocused(true);
-                  setSuggestionsOpen(true);
-                }}
-                onKeyDown={onSearchKeyDown}
-                onBlur={() => {
-                  setDockFocused(false);
-                  setTimeout(() => setSuggestionsOpen(false), 120);
-                }}
-              />
-              <button
-                type="button"
-                className="guess-btn"
-                disabled={
-                  busy ||
-                  loading ||
-                  !selectedSuggestion ||
-                  guessedById.has(selectedSuggestion.id)
-                }
-                onClick={() => {
-                  if (selectedSuggestion && !guessedById.has(selectedSuggestion.id)) {
-                    void submitGuess(selectedSuggestion);
+            <div className="dock-shell">
+              <div className="dock-row">
+                <label className="dock-field">
+                  <span className="dock-search-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                      <circle
+                        cx="11"
+                        cy="11"
+                        r="6.5"
+                        stroke="currentColor"
+                        strokeWidth="1.75"
+                      />
+                      <path
+                        d="M16.2 16.2 20 20"
+                        stroke="currentColor"
+                        strokeWidth="1.75"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </span>
+                  <input
+                    className="dock-input"
+                    type="search"
+                    autoComplete="off"
+                    name="player-search"
+                    spellCheck={false}
+                    placeholder={loading ? "Loading…" : "Search players"}
+                    disabled={loading}
+                    value={query}
+                    aria-label="Search players"
+                    aria-autocomplete="list"
+                    aria-expanded={suggestionsOpen && suggestions.length > 0}
+                    aria-controls="suggestions"
+                    aria-activedescendant={
+                      activeSuggestion >= 0 && suggestions[activeSuggestion]
+                        ? `suggestion-${suggestions[activeSuggestion]!.id}`
+                        : undefined
+                    }
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      setSuggestionsOpen(true);
+                      setActiveSuggestion(-1);
+                    }}
+                    onFocus={() => {
+                      setDockFocused(true);
+                      setSuggestionsOpen(true);
+                    }}
+                    onKeyDown={onSearchKeyDown}
+                    onBlur={() => {
+                      setDockFocused(false);
+                      setTimeout(() => setSuggestionsOpen(false), 120);
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="guess-btn"
+                  disabled={
+                    busy ||
+                    loading ||
+                    !selectedSuggestion ||
+                    isPlayerLocked(selectedSuggestion.id)
                   }
-                }}
-              >
-                Guess
-              </button>
+                  onClick={() => {
+                    if (
+                      selectedSuggestion &&
+                      !isPlayerLocked(selectedSuggestion.id)
+                    ) {
+                      void submitGuess(selectedSuggestion);
+                    }
+                  }}
+                >
+                  Guess
+                </button>
+              </div>
             </div>
           </div>
         </>

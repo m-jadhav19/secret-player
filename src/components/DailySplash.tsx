@@ -132,7 +132,7 @@ export function DailySplash({ loading, progress, onDone, onActiveChange }: Daily
           <SecretPlayerLogo variant="full" staticLogo={reducedMotion} titleId="sp-splash-logo-title" />
         </div>
         <p className="sp-splash-eyebrow">Daily</p>
-        <h2 className="sp-splash-title">Secret Player</h2>
+        <h2 className="sp-splash-title">Player Unknown</h2>
         <p className="sp-splash-status">Finding today&apos;s ghost…</p>
         <p className="sp-splash-tagline">
           Guess by similarity rank. The secret is always #1.

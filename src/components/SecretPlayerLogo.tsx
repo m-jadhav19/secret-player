@@ -38,8 +38,28 @@ export function SecretPlayerLogo({
       color="currentColor"
       className={rootClass}
     >
-      {!decorative ? <title id={titleId}>Secret Player</title> : null}
-      {!isMark ? (
+      {!decorative ? <title id={titleId}>Player Unknown</title> : null}
+      {isMark ? (
+        <>
+          {/* Static splash geometry for favicon / title mark */}
+          <polygon
+            points="120,32 196.21,76 196.21,164 120,208 43.79,164 43.79,76"
+            fill="none"
+            stroke="currentColor"
+            strokeOpacity={0.28}
+            strokeWidth={6}
+            strokeLinejoin="round"
+          />
+          <polygon
+            points="120,58 173.69,89 173.69,151 120,182 66.31,151 66.31,89"
+            fill="none"
+            stroke="currentColor"
+            strokeOpacity={0.5}
+            strokeWidth={5}
+            strokeLinejoin="round"
+          />
+        </>
+      ) : (
         <>
           <polygon
             className={`${styles.a} ${styles.r4}`}
@@ -143,7 +163,7 @@ export function SecretPlayerLogo({
             fill="currentColor"
           />
         </>
-      ) : null}
+      )}
       <polygon
         className={styles.core}
         points={CORE_POINTS}

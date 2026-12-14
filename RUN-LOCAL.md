@@ -1,4 +1,4 @@
-# Run Secret Player locally
+# Run Player Unknown locally
 
 Project path (source of truth for edits):
 

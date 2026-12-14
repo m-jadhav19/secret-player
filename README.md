@@ -1,31 +1,26 @@
-# Ghost Kit
+# Player Unknown
 
-Find the secret soccer player. Guess from a searchable roster; each guess gets a **similarity rank** from the API. Rank `#1` is the ghost.
+A daily soccer guessing game. One secret player is chosen from a searchable roster. You guess names until you find them — each guess returns a **similarity rank**. Rank `#1` is the ghost.
 
-## Secret selection
+## How to play
 
-- Daily and session puzzles store the chosen `player_id` in Postgres (or local PGlite).
-- New secrets prefer players **not used in the last 180 days**.
-- If everyone was used recently, pick the **least-recently-used** player.
-- The secret id/name is **not** returned by the API until a winning guess (`rank === 1`).
+1. Search the roster and submit a player.
+2. Check the rank — closer ranks mean your guess is more like the secret.
+3. Use up to **two hints** per puzzle (nationality, position, or club).
+4. Keep guessing until you hit `#1`, or **concede** to reveal the secret.
 
-## API
+## Modes
 
-| Method | Path | Purpose |
-|--------|------|---------|
-| `GET` | `/api/puzzle` | Daily puzzle metadata (no secret) |
-| `POST` | `/api/puzzle` | `{ "kind": "session" }` → new session puzzle |
-| `POST` | `/api/guess` | `{ playerId, kind?, sessionId? }` → rank (+ secret only on win) |
-| `GET` | `/api/players` | Full searchable roster |
+- **Daily** — one shared puzzle per day
+- **Session** — a fresh puzzle whenever you want another round
 
-Set `GHOST_KIT_DEBUG=1` to include debug secret fields in puzzle responses (off by default).
+Secrets rotate so recent picks stay rare. The player’s identity stays hidden until you win or concede.
 
-## Develop
+## Features
 
-```bash
-npm install
-npm run dev          # http://127.0.0.1:4173 (PGlite when DATABASE_URL unset)
-npm run build        # next build + migrate when DATABASE_URL set
-```
-
-Published Cursor apps declare Postgres via `cursor-app.json`. Local/dev uses PGlite + `migrations/`.
+- Searchable roster with name, position, and club
+- Rank feedback that shows how close each guess is
+- Optional hints (nationality, position, club)
+- Player photos and club crests on the final reveal
+- Distinct **Solved** and **Conceded** end screens
+- Once-per-day landing splash with the radar brand mark
