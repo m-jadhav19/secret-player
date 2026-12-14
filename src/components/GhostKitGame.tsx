@@ -1,0 +1,587 @@
+"use client";
+
+import {
+  FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  closeness,
+  formatRank,
+  playerSubtitle,
+  positionLabel,
+  rankTone,
+  type RankTone,
+} from "@/lib/ui";
+
+type Player = {
+  id: string;
+  name: string;
+  nationality: string;
+  continent: string;
+  position: string;
+  line: string;
+  birthYear: number;
+  clubs: string[];
+};
+
+type PuzzleMeta = {
+  puzzleId: string;
+  kind: "daily" | "session";
+  playerCount: number;
+  rareWindowDays: number;
+  date?: string | null;
+  sessionId?: string | null;
+};
+
+type GuessRow = {
+  player: Player;
+  rank: number;
+  tone: RankTone;
+  order: number;
+};
+
+function normalize(s: string) {
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function BrandMark() {
+  return (
+    <svg className="sp-mark" viewBox="0 0 32 32" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M16 2.5 28 9.2v13.6L16 29.5 4 22.8V9.2L16 2.5Zm0 3.2L7.2 10.5v11l8.8 4.8 8.8-4.8v-11L16 5.7Z"
+      />
+      <circle cx="16" cy="16" r="4.2" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function GhostKitGame() {
+  const [players, setPlayers] = useState<Player[]>([]);
+  const [puzzle, setPuzzle] = useState<PuzzleMeta | null>(null);
+  const [guesses, setGuesses] = useState<GuessRow[]>([]);
+  const [query, setQuery] = useState("");
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(-1);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [wonSecret, setWonSecret] = useState<Player | null>(null);
+  const [howOpen, setHowOpen] = useState(false);
+  const [shareLabel, setShareLabel] = useState("Share result");
+  const [dockFocused, setDockFocused] = useState(false);
+  const [proximityPct, setProximityPct] = useState(0);
+  const suggestionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const guessedById = useMemo(() => {
+    const map = new Map<string, GuessRow>();
+    for (const g of guesses) map.set(g.player.id, g);
+    return map;
+  }, [guesses]);
+
+  const suggestions = useMemo(() => {
+    const q = normalize(query);
+    if (!q) return [];
+    const scored: { p: Player; score: number }[] = [];
+    for (const p of players) {
+      const n = normalize(p.name);
+      const nat = normalize(p.nationality);
+      let score = 0;
+      if (n === q) score = 1000;
+      else if (n.startsWith(q)) score = 800 - n.length;
+      else if (n.includes(q)) score = 500 - n.indexOf(q) * 5;
+      else if (nat.startsWith(q)) score = 200;
+      else continue;
+      scored.push({ p, score });
+    }
+    scored.sort((a, b) => b.score - a.score || a.p.name.localeCompare(b.p.name));
+    return scored.slice(0, 8).map((s) => s.p);
+  }, [players, query]);
+
+  const latest = guesses.length
+    ? [...guesses].sort((a, b) => b.order - a.order)[0]!
+    : null;
+
+  const closestFirst = useMemo(
+    () => [...guesses].sort((a, b) => a.rank - b.rank || a.order - b.order),
+    [guesses],
+  );
+
+  const bestRank = guesses.length ? Math.min(...guesses.map((g) => g.rank)) : null;
+  const playerCount = puzzle?.playerCount ?? (players.length || 508);
+
+  // Animate proximity bar from 0 → target on each new guess
+  useEffect(() => {
+    if (!latest) {
+      setProximityPct(0);
+      return;
+    }
+    setProximityPct(0);
+    const target = Math.round(closeness(latest.rank, playerCount) * 100);
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => setProximityPct(target));
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, [latest, playerCount]);
+
+  // Keep keyboard-highlighted suggestion in view
+  useEffect(() => {
+    if (activeSuggestion < 0) return;
+    suggestionRefs.current[activeSuggestion]?.scrollIntoView({
+      block: "nearest",
+    });
+  }, [activeSuggestion]);
+
+  const pathRanks = useMemo(
+    () => [...guesses].sort((a, b) => a.order - b.order).map((g) => g.rank),
+    [guesses],
+  );
+
+  const clueSource = useMemo(() => {
+    const nonWin = closestFirst.find((g) => g.rank !== 1);
+    return nonWin?.player ?? closestFirst[0]?.player ?? null;
+  }, [closestFirst]);
+
+  const loadDaily = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    setGuesses([]);
+    setWonSecret(null);
+    setQuery("");
+    try {
+      const [playersRes, puzzleRes] = await Promise.all([
+        fetch("/api/players"),
+        fetch("/api/puzzle"),
+      ]);
+      if (!playersRes.ok) throw new Error("Failed to load players");
+      if (!puzzleRes.ok) throw new Error("Failed to load puzzle");
+      const playersJson = (await playersRes.json()) as { players: Player[] };
+      const puzzleJson = (await puzzleRes.json()) as PuzzleMeta;
+      setPlayers(playersJson.players);
+      setPuzzle(puzzleJson);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Load failed");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const startSession = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    setGuesses([]);
+    setWonSecret(null);
+    setQuery("");
+    try {
+      const res = await fetch("/api/puzzle", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: "session" }),
+      });
+      if (!res.ok) throw new Error("Failed to start session");
+      setPuzzle((await res.json()) as PuzzleMeta);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Session failed");
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDaily();
+  }, [loadDaily]);
+
+  const submitGuess = useCallback(
+    async (player: Player) => {
+      if (!puzzle || busy || wonSecret || guessedById.has(player.id)) return;
+      setBusy(true);
+      setError(null);
+      setSuggestionsOpen(false);
+      setQuery("");
+      try {
+        const res = await fetch("/api/guess", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            playerId: player.id,
+            kind: puzzle.kind,
+            sessionId: puzzle.sessionId ?? undefined,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Guess failed");
+        const rank = data.rank as number;
+        setGuesses((prev) => [
+          ...prev,
+          {
+            player: data.player as Player,
+            rank,
+            tone: rankTone(rank),
+            order: prev.length + 1,
+          },
+        ]);
+        if (data.won && data.secret) setWonSecret(data.secret as Player);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Guess failed");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [puzzle, busy, wonSecret, guessedById],
+  );
+
+  function onSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "ArrowDown" && suggestions.length) {
+      e.preventDefault();
+      setSuggestionsOpen(true);
+      setActiveSuggestion((i) => (i < 0 ? 0 : Math.min(i + 1, suggestions.length - 1)));
+    } else if (e.key === "ArrowUp" && suggestions.length) {
+      e.preventDefault();
+      setSuggestionsOpen(true);
+      setActiveSuggestion((i) => (i <= 0 ? suggestions.length - 1 : i - 1));
+    } else if (e.key === "Home" && suggestions.length) {
+      e.preventDefault();
+      setSuggestionsOpen(true);
+      setActiveSuggestion(0);
+    } else if (e.key === "End" && suggestions.length) {
+      e.preventDefault();
+      setSuggestionsOpen(true);
+      setActiveSuggestion(suggestions.length - 1);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const pick =
+        activeSuggestion >= 0 && suggestions[activeSuggestion]
+          ? suggestions[activeSuggestion]!
+          : suggestions.find((p) => !guessedById.has(p.id));
+      if (pick && !guessedById.has(pick.id)) void submitGuess(pick);
+    } else if (e.key === "Escape") {
+      setSuggestionsOpen(false);
+      setActiveSuggestion(-1);
+    }
+  }
+
+  async function copyResult() {
+    const best = bestRank ?? "—";
+    const won = Boolean(wonSecret);
+    const lines = closestFirst
+      .slice(0, 8)
+      .map((g) => `#${g.rank} ${g.player.name}`)
+      .join("\n");
+    const label =
+      puzzle?.kind === "daily" ? `Daily · ${puzzle.date}` : "Session puzzle";
+    const text = `SECRET PLAYER ${label}\n${won ? "Found the ghost" : "Still hunting"} in ${guesses.length} guesses (best #${best})\n${lines}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setShareLabel("Copied!");
+      setTimeout(() => setShareLabel("Share result"), 1400);
+    } catch {
+      window.prompt("Copy your result:", text);
+    }
+  }
+
+  function onHowSubmit(e: FormEvent) {
+    e.preventDefault();
+    setHowOpen(false);
+  }
+
+  const selectedSuggestion =
+    activeSuggestion >= 0 ? suggestions[activeSuggestion] : suggestions.find((p) => !guessedById.has(p.id));
+
+  return (
+    <div className={`app${wonSecret ? " won celebrate" : ""}`}>
+      <header className="sp-header">
+        <BrandMark />
+        <h1 className="sp-brand">Secret Player</h1>
+        {!wonSecret ? (
+          <span className="guess-pill" key={guesses.length}>
+            {guesses.length} guess{guesses.length === 1 ? "" : "es"}
+          </span>
+        ) : null}
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="How to play"
+          onClick={() => setHowOpen(true)}
+        >
+          ?
+        </button>
+      </header>
+
+      {error ? (
+        <p className="error-banner" role="alert">
+          {error}{" "}
+          <button type="button" className="linkish" onClick={() => void loadDaily()}>
+            Retry
+          </button>
+        </p>
+      ) : null}
+
+      {wonSecret ? (
+        <>
+          <div className="solved-pill">Solved</div>
+          <p className="win-title">
+            Found in {guesses.length} guess{guesses.length === 1 ? "" : "es"}.
+          </p>
+
+          <section className="secret-card" aria-label="Secret player">
+            <span className="secret-shimmer" aria-hidden="true" />
+            <p className="rank1">RANK 1</p>
+            <h2>{wonSecret.name}</h2>
+            <dl className="secret-attrs">
+              <div>
+                <dt>Nationality</dt>
+                <dd>{wonSecret.nationality}</dd>
+              </div>
+              <div>
+                <dt>Position</dt>
+                <dd>{positionLabel(wonSecret.position)}</dd>
+              </div>
+              <div>
+                <dt>Clubs</dt>
+                <dd>{wonSecret.clubs.slice(0, 4).join(", ")}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <div className="section-head">
+            <h2 className="section-kicker">Your path to #1</h2>
+          </div>
+          <div className="path" aria-label="Guess path">
+            {pathRanks.map((rank, i) => (
+              <span key={`${rank}-${i}`} style={{ display: "contents" }}>
+                {i > 0 ? <span className="path-arrow">→</span> : null}
+                <span
+                  className={`path-chip${rank === 1 ? " final" : ""}`}
+                  style={{ animationDelay: `${0.08 + i * 0.06}s` }}
+                >
+                  {formatRank(rank)}
+                </span>
+              </span>
+            ))}
+          </div>
+
+          {clueSource ? (
+            <>
+              <div className="section-head">
+                <h2 className="section-kicker">What {clueSource.name} told you</h2>
+              </div>
+              <div className="clue-row">
+                <span className="clue-pill">{clueSource.nationality}</span>
+                {clueSource.clubs[0] ? (
+                  <span className="clue-pill">{clueSource.clubs[0]}</span>
+                ) : null}
+                <span className="clue-pill">{positionLabel(clueSource.position)}</span>
+              </div>
+            </>
+          ) : null}
+
+          <div className="win-actions">
+            <button type="button" className="btn primary" onClick={() => void copyResult()}>
+              {shareLabel}
+            </button>
+            <button
+              type="button"
+              className="btn ghost"
+              disabled={busy}
+              onClick={() => void startSession()}
+            >
+              Play again
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          {latest ? (
+            <section
+              className="latest"
+              aria-live="polite"
+              key={`latest-${latest.order}`}
+            >
+              <p className="latest-label">Latest guess</p>
+              <div className="latest-row">
+                <div>
+                  <h2 className="latest-name">{latest.player.name}</h2>
+                  <p className="latest-meta">{playerSubtitle(latest.player)}</p>
+                </div>
+                <div className={`latest-rank ${latest.tone}`}>
+                  {formatRank(latest.rank)}
+                </div>
+              </div>
+              <div className={`proximity ${latest.tone}`} aria-hidden="true">
+                <span style={{ width: `${proximityPct}%` }} />
+              </div>
+            </section>
+          ) : (
+            <div className="empty-state">
+              <h2 className="large-title">
+                {loading ? "Loading…" : "Find the secret"}
+              </h2>
+              <p className="empty-hint">
+                {loading
+                  ? "Fetching today’s roster."
+                  : "Search a player and tap Guess. Lower ranks mean closer to the secret."}
+              </p>
+            </div>
+          )}
+
+          {guesses.length > 0 ? (
+            <>
+              <div className="section-head">
+                <h2>Your guesses, closest first</h2>
+                {bestRank != null ? (
+                  <span className="best-chip">Best: #{formatRank(bestRank)}</span>
+                ) : null}
+              </div>
+              <ol className="guess-list">
+                {closestFirst.map((g, i) => (
+                  <li
+                    key={`${g.order}-${g.player.id}`}
+                    className={`guess-row ${g.tone}`}
+                    style={{ animationDelay: `${Math.min(i, 8) * 0.04}s` }}
+                  >
+                    <span
+                      className="guess-row-fill"
+                      style={{
+                        width: `${Math.round(closeness(g.rank, playerCount) * 100)}%`,
+                      }}
+                    />
+                    <div className="guess-row-copy">
+                      <p className="name">{g.player.name}</p>
+                      <p className="meta">{playerSubtitle(g.player)}</p>
+                    </div>
+                    <div className="guess-row-rank">{formatRank(g.rank)}</div>
+                  </li>
+                ))}
+              </ol>
+            </>
+          ) : null}
+
+          <div className={`dock${dockFocused ? " focused" : ""}`}>
+            {suggestionsOpen && query.trim() && suggestions.length > 0 ? (
+              <ul className="suggestions" role="listbox" id="suggestions">
+                {suggestions.map((p, i) => {
+                  const prior = guessedById.get(p.id);
+                  return (
+                    <li key={p.id} role="option" aria-selected={i === activeSuggestion}>
+                      <button
+                        type="button"
+                        id={`suggestion-${p.id}`}
+                        ref={(el) => {
+                          suggestionRefs.current[i] = el;
+                        }}
+                        aria-selected={i === activeSuggestion}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onMouseEnter={() => setActiveSuggestion(i)}
+                        onClick={() => {
+                          if (prior) return;
+                          void submitGuess(p);
+                        }}
+                      >
+                        <span>
+                          <span className="name">{p.name}</span>
+                          <span className="meta">{playerSubtitle(p)}</span>
+                        </span>
+                        {prior ? (
+                          <span className="already">
+                            Already guessed · #{formatRank(prior.rank)}
+                          </span>
+                        ) : null}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+            <div className="dock-row">
+              <input
+                className="dock-input"
+                type="search"
+                autoComplete="off"
+                name="player-search"
+                spellCheck={false}
+                placeholder={loading ? "Loading…" : "Search players"}
+                disabled={loading}
+                value={query}
+                aria-autocomplete="list"
+                aria-expanded={suggestionsOpen && suggestions.length > 0}
+                aria-controls="suggestions"
+                aria-activedescendant={
+                  activeSuggestion >= 0 && suggestions[activeSuggestion]
+                    ? `suggestion-${suggestions[activeSuggestion]!.id}`
+                    : undefined
+                }
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setSuggestionsOpen(true);
+                  setActiveSuggestion(-1);
+                }}
+                onFocus={() => {
+                  setDockFocused(true);
+                  setSuggestionsOpen(true);
+                }}
+                onKeyDown={onSearchKeyDown}
+                onBlur={() => {
+                  setDockFocused(false);
+                  setTimeout(() => setSuggestionsOpen(false), 120);
+                }}
+              />
+              <button
+                type="button"
+                className="guess-btn"
+                disabled={
+                  busy ||
+                  loading ||
+                  !selectedSuggestion ||
+                  guessedById.has(selectedSuggestion.id)
+                }
+                onClick={() => {
+                  if (selectedSuggestion && !guessedById.has(selectedSuggestion.id)) {
+                    void submitGuess(selectedSuggestion);
+                  }
+                }}
+              >
+                Guess
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {howOpen ? (
+        <div className="modal-backdrop" role="presentation" onClick={() => setHowOpen(false)}>
+          <form
+            className="modal-card"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={onHowSubmit}
+          >
+            <h2>How to play</h2>
+            <ol>
+              <li>Search and guess soccer players.</li>
+              <li>
+                Each guess gets a <strong>rank</strong> — how close it is to the secret. The
+                secret is always <strong>#1</strong>.
+              </li>
+              <li>Lower ranks are hotter. Use nationality, clubs, and position as clues.</li>
+              <li>Unlimited guesses. Win when you land on rank 1.</li>
+            </ol>
+            <button className="btn primary" type="submit" style={{ width: "100%" }}>
+              Got it
+            </button>
+          </form>
+        </div>
+      ) : null}
+    </div>
+  );
+}
