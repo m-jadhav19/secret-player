@@ -61,7 +61,8 @@ async function resolveClubLogo(clubName: string): Promise<string | null> {
 
   const season = currentSeasonYear();
   const search = await apiFootballGet<TeamHit>("/teams", { search: clubName });
-  if (!search?.length) {
+  if (search === null) return null;
+  if (search.length === 0) {
     await upsertLogo(key, "unmatched", null, null);
     return null;
   }
