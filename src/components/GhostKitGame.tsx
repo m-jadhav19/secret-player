@@ -21,6 +21,12 @@ import {
   type ShortGuess,
   type ShortHint,
 } from "@/lib/api-client";
+import {
+  loadDailyProgress,
+  saveDailyProgress,
+  type StoredDailyProgress,
+  type StoredGuess,
+} from "@/lib/daily-progress";
 import { buildShareText, shareOrCopy } from "@/lib/share-result";
 import {
   closeness,
@@ -199,6 +205,7 @@ export function GhostKitGame() {
   const finaleRef = useRef<HTMLDivElement>(null);
   const lastFreshOrderRef = useRef<number | null>(null);
   const prevGuessCountRef = useRef(0);
+  const skipFreshFlashRef = useRef(false);
   const finaleOutcome = wonSecret && outcome ? outcome : null;
   useFinaleCeremony(finaleOutcome, finaleRef);
 
@@ -251,6 +258,11 @@ export function GhostKitGame() {
 
   useEffect(() => {
     const n = guesses.length;
+    if (skipFreshFlashRef.current) {
+      skipFreshFlashRef.current = false;
+      prevGuessCountRef.current = n;
+      return;
+    }
     if (n > prevGuessCountRef.current) {
       lastFreshOrderRef.current = Math.max(...guesses.map((g) => g.order));
     } else if (n === 0) {
@@ -258,6 +270,44 @@ export function GhostKitGame() {
     }
     prevGuessCountRef.current = n;
   }, [guesses]);
+
+  const toStoredGuesses = useCallback((rows: GuessRow[]): StoredGuess[] => {
+    return rows.map((g) => ({
+      player: g.player,
+      rank: g.rank,
+      order: g.order,
+    }));
+  }, []);
+
+  const persistDailyProgress = useCallback(
+    (patch: Partial<StoredDailyProgress> & Pick<StoredDailyProgress, "guesses">) => {
+      if (!puzzle || puzzle.kind !== "daily" || !puzzle.date) return;
+      saveDailyProgress({
+        date: puzzle.date,
+        puzzleId: puzzle.puzzleId,
+        guesses: patch.guesses,
+        hintUnlocks: patch.hintUnlocks ?? hintUnlocks,
+        hintsLeft: patch.hintsLeft ?? hintsLeft,
+        outcome: patch.outcome !== undefined ? patch.outcome : outcome,
+        secret: patch.secret ?? wonSecret ?? undefined,
+        secretPhotoUrl:
+          patch.secretPhotoUrl !== undefined ? patch.secretPhotoUrl : secretPhotoUrl,
+        secretClubLogos: patch.secretClubLogos ?? secretClubLogos,
+        latestPhotoUrl:
+          patch.latestPhotoUrl !== undefined ? patch.latestPhotoUrl : latestPhotoUrl,
+      });
+    },
+    [
+      puzzle,
+      hintUnlocks,
+      hintsLeft,
+      outcome,
+      wonSecret,
+      secretPhotoUrl,
+      secretClubLogos,
+      latestPhotoUrl,
+    ],
+  );
 
   // Animate proximity bar from 0 → target on each new guess
   useEffect(() => {
@@ -428,6 +478,37 @@ export function GhostKitGame() {
       const puzzleJson = expandPuzzle(puzzleRaw) as PuzzleMeta;
       setPlayers(playersJson.players);
       setPuzzle(puzzleJson);
+
+      if (
+        puzzleJson.kind === "daily" &&
+        puzzleJson.date &&
+        puzzleJson.puzzleId
+      ) {
+        const stored = loadDailyProgress(puzzleJson.date);
+        if (stored && stored.puzzleId === puzzleJson.puzzleId) {
+          skipFreshFlashRef.current = true;
+          const restored: GuessRow[] = stored.guesses.map((g) => ({
+            player: g.player,
+            rank: g.rank,
+            order: g.order,
+            tone: rankTone(g.rank),
+          }));
+          setGuesses(restored);
+          setHintsLeft(stored.hintsLeft);
+          setHintUnlocks(stored.hintUnlocks);
+          if (stored.latestPhotoUrl != null) {
+            setLatestPhotoUrl(stored.latestPhotoUrl);
+          }
+          if (stored.outcome) {
+            setOutcome(stored.outcome);
+            if (stored.secret) {
+              setWonSecret(stored.secret);
+              setSecretPhotoUrl(stored.secretPhotoUrl ?? null);
+              setSecretClubLogos(stored.secretClubLogos ?? []);
+            }
+          }
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Load failed");
     } finally {
@@ -502,10 +583,12 @@ export function GhostKitGame() {
         });
         const data = expandGuess(raw);
         const rank = data.rank;
+        const photoUrl = data.photoUrl ?? null;
+        let nextGuesses: GuessRow[] = [];
         setGuesses((prev) => {
           const order = prev.length + 1;
           lastFreshOrderRef.current = order;
-          return [
+          nextGuesses = [
             ...prev,
             {
               player: data.player,
@@ -514,13 +597,29 @@ export function GhostKitGame() {
               order,
             },
           ];
+          return nextGuesses;
         });
-        setLatestPhotoUrl(data.photoUrl ?? null);
+        setLatestPhotoUrl(photoUrl);
         if (data.won && data.secret) {
           setWonSecret(data.secret);
-          setSecretPhotoUrl(data.photoUrl ?? null);
+          setSecretPhotoUrl(photoUrl);
           setSecretClubLogos(data.clubLogos ?? []);
           setOutcome("won");
+        }
+        if (puzzle.kind === "daily") {
+          const won = Boolean(data.won && data.secret);
+          persistDailyProgress({
+            guesses: toStoredGuesses(nextGuesses),
+            latestPhotoUrl: photoUrl,
+            outcome: won ? "won" : undefined,
+            ...(won && data.secret
+              ? {
+                  secret: data.secret,
+                  secretPhotoUrl: photoUrl,
+                  secretClubLogos: data.clubLogos ?? [],
+                }
+              : {}),
+          });
         }
       } catch (e) {
         setError(e instanceof Error ? e.message : "Guess failed");
@@ -529,7 +628,7 @@ export function GhostKitGame() {
         setBusy(false);
       }
     },
-    [puzzle, busy, outcome, isPlayerLocked],
+    [puzzle, busy, outcome, isPlayerLocked, persistDailyProgress, toStoredGuesses],
   );
 
   const concedePuzzle = useCallback(async () => {
@@ -548,12 +647,21 @@ export function GhostKitGame() {
       setSecretClubLogos(data.clubLogos ?? []);
       setOutcome("conceded");
       setHintsOpen(false);
+      if (puzzle.kind === "daily") {
+        persistDailyProgress({
+          guesses: toStoredGuesses(guesses),
+          outcome: "conceded",
+          secret: data.secret,
+          secretPhotoUrl: data.photoUrl ?? null,
+          secretClubLogos: data.clubLogos ?? [],
+        });
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Concede failed");
     } finally {
       setBusy(false);
     }
-  }, [puzzle, busy, outcome]);
+  }, [puzzle, busy, outcome, guesses, persistDailyProgress, toStoredGuesses]);
 
   const requestHint = useCallback(
     async (kind: HintKind) => {
@@ -569,23 +677,40 @@ export function GhostKitGame() {
           used: [...usedHintKinds],
         });
         const data = expandHint(raw);
+        const nextUnlock = {
+          kind: kind,
+          label: HINT_LABELS[kind],
+          value: data.value,
+        };
+        const nextUnlocks = [...hintUnlocks, nextUnlock];
         setHintsLeft(data.left);
-        setHintUnlocks((prev) => [
-          ...prev,
-          {
-            kind: kind,
-            label: HINT_LABELS[kind],
-            value: data.value,
-          },
-        ]);
+        setHintUnlocks(nextUnlocks);
         if (data.left <= 0) setHintsOpen(false);
+        if (puzzle.kind === "daily") {
+          persistDailyProgress({
+            guesses: toStoredGuesses(guesses),
+            hintUnlocks: nextUnlocks,
+            hintsLeft: data.left,
+          });
+        }
       } catch (e) {
         setError(e instanceof Error ? e.message : "Hint failed");
       } finally {
         setHintBusy(false);
       }
     },
-    [puzzle, busy, hintBusy, outcome, hintsLeft, usedHintKinds],
+    [
+      puzzle,
+      busy,
+      hintBusy,
+      outcome,
+      hintsLeft,
+      usedHintKinds,
+      hintUnlocks,
+      guesses,
+      persistDailyProgress,
+      toStoredGuesses,
+    ],
   );
 
   function onSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
