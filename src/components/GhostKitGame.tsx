@@ -20,7 +20,7 @@ import {
 import {
   closeness,
   formatRank,
-  playerSubtitle,
+  playerSearchMeta,
   positionLabel,
   rankTone,
   type RankTone,
@@ -415,7 +415,7 @@ export function GhostKitGame() {
               <div className="latest-row">
                 <div>
                   <h2 className="latest-name">{latest.player.name}</h2>
-                  <p className="latest-meta">{playerSubtitle(latest.player)}</p>
+                  <p className="latest-meta">{playerSearchMeta(latest.player)}</p>
                 </div>
                 <div className={`latest-rank ${latest.tone}`}>
                   {formatRank(latest.rank)}
@@ -461,7 +461,7 @@ export function GhostKitGame() {
                     />
                     <div className="guess-row-copy">
                       <p className="name">{g.player.name}</p>
-                      <p className="meta">{playerSubtitle(g.player)}</p>
+                      <p className="meta">{playerSearchMeta(g.player)}</p>
                     </div>
                     <div className="guess-row-rank">{formatRank(g.rank)}</div>
                   </li>
@@ -493,7 +493,7 @@ export function GhostKitGame() {
                       >
                         <span>
                           <span className="name">{p.name}</span>
-                          <span className="meta">{playerSubtitle(p)}</span>
+                          <span className="meta">{playerSearchMeta(p)}</span>
                         </span>
                         {prior ? (
                           <span className="already">

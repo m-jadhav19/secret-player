@@ -22,6 +22,16 @@ export function playerSubtitle(p: Player) {
   return `${p.nationality} · ${positionLabel(p.position)} · ${p.clubs.slice(0, 2).join(", ")}`;
 }
 
+export function latestClubLabel(p: Player): string {
+  const last = p.clubs.at(-1)?.trim();
+  if (!last) return "Retired";
+  return last;
+}
+
+export function playerSearchMeta(p: Player): string {
+  return `${positionLabel(p.position)} · ${latestClubLabel(p)}`;
+}
+
 /** 0–1 closeness for bars (rank 1 = full). */
 export function closeness(rank: number, total: number) {
   if (total <= 1) return 1;
