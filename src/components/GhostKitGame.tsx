@@ -21,6 +21,7 @@ import {
   type ShortGuess,
   type ShortHint,
 } from "@/lib/api-client";
+import { buildShareText, shareOrCopy } from "@/lib/share-result";
 import {
   closeness,
   formatRank,
@@ -477,26 +478,22 @@ export function GhostKitGame() {
   }
 
   async function copyResult() {
-    const best = bestRank ?? "—";
-    const headline =
-      outcome === "won"
-        ? "Found the ghost"
-        : outcome === "conceded"
-          ? "Conceded — secret revealed"
-          : "Still hunting";
-    const lines = closestFirst
-      .slice(0, 8)
-      .map((g) => `#${g.rank} ${g.player.name}`)
-      .join("\n");
-    const label =
-      puzzle?.kind === "daily" ? `Daily · ${puzzle.date}` : "Session puzzle";
-    const text = `SECRET PLAYER ${label}\n${headline} in ${guesses.length} guesses (best #${best})\n${lines}`;
+    if (!puzzle) return;
+    const text = buildShareText({
+      outcome,
+      guessCount: guesses.length,
+      bestRank,
+      pathRanks,
+      kind: puzzle.kind,
+      date: puzzle.date ?? undefined,
+    });
     try {
-      await navigator.clipboard.writeText(text);
-      setShareLabel("Copied!");
+      const result = await shareOrCopy(text);
+      if (result === "prompt") return;
+      setShareLabel(result === "shared" ? "Shared!" : "Copied!");
       setTimeout(() => setShareLabel("Share result"), 1400);
-    } catch {
-      window.prompt("Copy your result:", text);
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") return;
     }
   }
 
