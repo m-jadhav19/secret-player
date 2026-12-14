@@ -74,6 +74,51 @@ function normalize(s: string) {
     .trim();
 }
 
+function playerInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] ?? ""}${parts[parts.length - 1]![0] ?? ""}`.toUpperCase();
+}
+
+function PlayerPhoto({
+  name,
+  url,
+  size,
+}: {
+  name: string;
+  url?: string | null;
+  size: "lg" | "sm";
+}) {
+  if (url) {
+    return (
+      <img
+        className={`player-photo ${size}`}
+        src={url}
+        alt={name}
+        loading="lazy"
+        decoding="async"
+      />
+    );
+  }
+  return (
+    <span className={`player-photo-fallback ${size}`} aria-hidden="true">
+      {playerInitials(name)}
+    </span>
+  );
+}
+
+function ClubCrest({ name, logoUrl }: { name: string; logoUrl?: string }) {
+  if (logoUrl) {
+    return <img className="club-crest" src={logoUrl} alt="" loading="lazy" decoding="async" />;
+  }
+  return (
+    <span className="club-crest-fallback" aria-hidden="true">
+      {name.trim().charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
 export function GhostKitGame() {
   const [players, setPlayers] = useState<Player[]>([]);
   const [puzzle, setPuzzle] = useState<PuzzleMeta | null>(null);
@@ -97,6 +142,11 @@ export function GhostKitGame() {
   const [hintUnlocks, setHintUnlocks] = useState<HintUnlock[]>([]);
   const [hintsOpen, setHintsOpen] = useState(false);
   const [hintBusy, setHintBusy] = useState(false);
+  const [secretPhotoUrl, setSecretPhotoUrl] = useState<string | null>(null);
+  const [secretClubLogos, setSecretClubLogos] = useState<
+    { name: string; logoUrl?: string }[]
+  >([]);
+  const [latestPhotoUrl, setLatestPhotoUrl] = useState<string | null>(null);
   const suggestionRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const usedHintKinds = useMemo(
@@ -177,6 +227,12 @@ export function GhostKitGame() {
     return nonWin?.player ?? closestFirst[0]?.player ?? null;
   }, [closestFirst]);
 
+  const clubLogoByName = useMemo(() => {
+    const map = new Map<string, string | undefined>();
+    for (const entry of secretClubLogos) map.set(entry.name, entry.logoUrl);
+    return map;
+  }, [secretClubLogos]);
+
   const loadDaily = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -188,6 +244,9 @@ export function GhostKitGame() {
     setHintUnlocks([]);
     setHintsOpen(false);
     setConcedeOpen(false);
+    setSecretPhotoUrl(null);
+    setSecretClubLogos([]);
+    setLatestPhotoUrl(null);
     try {
       const [playersRaw, puzzleRaw] = await Promise.all([
         apiGet<{ pl: Player[] }>("p"),
@@ -215,6 +274,9 @@ export function GhostKitGame() {
     setHintUnlocks([]);
     setHintsOpen(false);
     setConcedeOpen(false);
+    setSecretPhotoUrl(null);
+    setSecretClubLogos([]);
+    setLatestPhotoUrl(null);
     try {
       const puzzleRaw = await apiPost<Parameters<typeof expandPuzzle>[0]>("z", {
         kd: "session",
@@ -271,8 +333,11 @@ export function GhostKitGame() {
             order: prev.length + 1,
           },
         ]);
+        setLatestPhotoUrl(data.photoUrl ?? null);
         if (data.won && data.secret) {
           setWonSecret(data.secret);
+          setSecretPhotoUrl(data.photoUrl ?? null);
+          setSecretClubLogos(data.clubLogos ?? []);
           setOutcome("won");
         }
       } catch (e) {
@@ -296,6 +361,8 @@ export function GhostKitGame() {
       });
       const data = expandConcede(raw);
       setWonSecret(data.secret);
+      setSecretPhotoUrl(data.photoUrl ?? null);
+      setSecretClubLogos(data.clubLogos ?? []);
       setOutcome("conceded");
       setHintsOpen(false);
     } catch (e) {
@@ -469,8 +536,13 @@ export function GhostKitGame() {
             {outcome === "won" ? (
               <span className="secret-shimmer" aria-hidden="true" />
             ) : null}
-            <p className="rank1">RANK 1</p>
-            <h2>{wonSecret.name}</h2>
+            <div className="secret-head">
+              <PlayerPhoto name={wonSecret.name} url={secretPhotoUrl} size="lg" />
+              <div>
+                <p className="rank1">RANK 1</p>
+                <h2>{wonSecret.name}</h2>
+              </div>
+            </div>
             <dl className="secret-attrs">
               <div>
                 <dt>Nationality</dt>
@@ -480,9 +552,16 @@ export function GhostKitGame() {
                 <dt>Position</dt>
                 <dd>{positionLabel(wonSecret.position)}</dd>
               </div>
-              <div>
+              <div className="secret-clubs-row">
                 <dt>Clubs</dt>
-                <dd>{wonSecret.clubs.slice(0, 4).join(", ")}</dd>
+                <dd className="club-chip-list">
+                  {wonSecret.clubs.slice(0, 4).map((club) => (
+                    <span key={club} className="club-chip">
+                      <ClubCrest name={club} logoUrl={clubLogoByName.get(club)} />
+                      <span>{club}</span>
+                    </span>
+                  ))}
+                </dd>
               </div>
             </dl>
           </section>
@@ -547,7 +626,12 @@ export function GhostKitGame() {
             >
               <p className="latest-label">Latest guess</p>
               <div className="latest-row">
-                <div>
+                <PlayerPhoto
+                  name={latest.player.name}
+                  url={latestPhotoUrl}
+                  size="sm"
+                />
+                <div className="latest-copy">
                   <h2 className="latest-name">{latest.player.name}</h2>
                   <p className="latest-meta">{playerSearchMeta(latest.player)}</p>
                 </div>

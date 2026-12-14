@@ -1,4 +1,6 @@
-import { getPlayerById, loadPlayers, publicPlayer } from "@/lib/players";
+import { resolveClubLogos } from "@/lib/club-logos";
+import { getCachedPlayerPhoto, resolvePlayerPhoto } from "@/lib/photos";
+import { getPlayerById, loadPlayers, publicPlayer, type Player } from "@/lib/players";
 import { buildRankMap, heatForRank } from "@/lib/ranking";
 import {
   hintValueForKind,
@@ -13,6 +15,18 @@ import {
   puzzlePublicMeta,
   type PuzzleKind,
 } from "@/lib/secret";
+
+async function secretMedia(secret: Player) {
+  const clubs = secret.clubs.slice(0, 4);
+  const [photoUrl, clubLogos] = await Promise.all([
+    resolvePlayerPhoto(secret),
+    resolveClubLogos(clubs),
+  ]);
+  return {
+    ...(photoUrl ? { t: photoUrl } : {}),
+    ...(clubs.length ? { k: clubLogos } : {}),
+  };
+}
 
 export async function fetchPlayersPayload() {
   const players = loadPlayers().map(publicPlayer);
@@ -92,13 +106,27 @@ export async function fetchGuessPayload(body: GuessPostIn) {
   const won = rank === 1;
   const heat = heatForRank(rank, players.length);
 
+  if (won) {
+    const media = await secretMedia(secret);
+    return {
+      r: rank,
+      w: won,
+      p: publicPlayer(guessed),
+      h: heat,
+      n: players.length,
+      x: publicPlayer(secret),
+      ...media,
+    };
+  }
+
+  const cachedPhoto = await getCachedPlayerPhoto(guessed.id);
   return {
     r: rank,
     w: won,
     p: publicPlayer(guessed),
     h: heat,
     n: players.length,
-    ...(won ? { x: publicPlayer(secret) } : {}),
+    ...(cachedPhoto ? { t: cachedPhoto } : {}),
   };
 }
 
@@ -158,7 +186,9 @@ export async function fetchConcedePayload(body: ConcedePostIn) {
     sessionId,
   });
 
+  const media = await secretMedia(secret);
   return {
     x: publicPlayer(secret),
+    ...media,
   };
 }

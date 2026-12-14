@@ -393,6 +393,116 @@ input {
   justify-content: space-between;
 }
 
+.latest-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.player-photo {
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--label) 8%, transparent);
+}
+
+.player-photo.lg {
+  width: 72px;
+  height: 72px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-on) 20%, transparent);
+}
+
+.player-photo.sm {
+  width: 52px;
+  height: 52px;
+}
+
+.player-photo-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  flex-shrink: 0;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  background: color-mix(in srgb, var(--label) 12%, transparent);
+  color: var(--label);
+}
+
+.player-photo-fallback.lg {
+  width: 72px;
+  height: 72px;
+  font-size: 1.25rem;
+}
+
+.player-photo-fallback.sm {
+  width: 52px;
+  height: 52px;
+  font-size: 1rem;
+}
+
+.secret-head {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.secret-head h2 {
+  margin: 0;
+}
+
+.secret-clubs-row {
+  flex-direction: column;
+  align-items: stretch !important;
+}
+
+.secret-clubs-row dt {
+  margin-bottom: 6px;
+}
+
+.club-chip-list {
+  display: flex !important;
+  flex-wrap: wrap;
+  justify-content: flex-end !important;
+  gap: 8px;
+  text-align: left !important;
+}
+
+.club-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--label) 8%, transparent);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  max-width: 100%;
+}
+
+.secret-card.solved .club-chip {
+  background: color-mix(in srgb, var(--accent-on) 12%, transparent);
+}
+
+.club-crest {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.club-crest-fallback {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--label) 14%, transparent);
+}
+
 .latest-name {
   margin: 0;
   font-size: 1.375rem;
