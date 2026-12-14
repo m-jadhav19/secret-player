@@ -29,6 +29,14 @@ type ProfileHit = {
   photo?: string | null;
 };
 
+/** Max profile candidates to run through top-6 verification (limits API churn). */
+const MAX_TOP_LEAGUE_VERIFY_CANDIDATES = 6;
+
+type PhotoMatchOutcome =
+  | { status: "matched"; id: number; url: string }
+  | { status: "unmatched" }
+  | { status: "aborted" };
+
 type TeamSeason = {
   team?: { id?: number; name?: string };
   leagues?: { id?: number }[];
@@ -89,18 +97,18 @@ async function playerInTopLeague(apiPlayerId: number): Promise<boolean> {
   return false;
 }
 
-async function matchPlayerPhoto(player: Player): Promise<{ id: number; url: string } | null> {
+async function matchPlayerPhoto(player: Player): Promise<PhotoMatchOutcome> {
   const key = await getApiFootballKey();
-  if (!key) return null;
+  if (!key) return { status: "aborted" };
 
   const tokens = nameTokens(player.name);
   const searchTerm = tokens.length > 1 ? tokens[tokens.length - 1]! : tokens[0];
-  if (!searchTerm) return null;
+  if (!searchTerm) return { status: "aborted" };
 
   const profiles = await apiFootballGet<ProfileHit>("/players/profiles", {
     search: searchTerm,
   });
-  if (!profiles?.length) return null;
+  if (profiles === null) return { status: "aborted" };
 
   const candidates = profiles.filter((profile) => {
     if (!profileNameMatches(player.name, profile.name)) return false;
@@ -115,20 +123,15 @@ async function matchPlayerPhoto(player: Player): Promise<{ id: number; url: stri
     return true;
   });
 
-  for (const profile of candidates) {
+  const toVerify = candidates.slice(0, MAX_TOP_LEAGUE_VERIFY_CANDIDATES);
+  for (const profile of toVerify) {
     const inTop = await playerInTopLeague(profile.id);
     if (!inTop) continue;
     const url = profile.photo?.trim() || playerPhotoMediaUrl(profile.id);
-    return { id: profile.id, url };
+    return { status: "matched", id: profile.id, url };
   }
 
-  if (candidates.length === 1) {
-    const profile = candidates[0]!;
-    const url = profile.photo?.trim() || playerPhotoMediaUrl(profile.id);
-    return { id: profile.id, url };
-  }
-
-  return null;
+  return { status: "unmatched" };
 }
 
 export async function getCachedPlayerPhoto(playerId: string): Promise<string | null> {
@@ -149,13 +152,14 @@ export async function resolvePlayerPhoto(player: Player): Promise<string | null>
       if (existing.status === "unmatched") return null;
     }
 
-    const match = await matchPlayerPhoto(player);
-    if (match) {
-      await upsertPhoto(player.id, "matched", match.id, match.url);
-      return match.url;
+    const outcome = await matchPlayerPhoto(player);
+    if (outcome.status === "matched") {
+      await upsertPhoto(player.id, "matched", outcome.id, outcome.url);
+      return outcome.url;
     }
-
-    await upsertPhoto(player.id, "unmatched", null, null);
+    if (outcome.status === "unmatched") {
+      await upsertPhoto(player.id, "unmatched", null, null);
+    }
     return null;
   } catch {
     return null;
