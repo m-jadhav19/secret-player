@@ -1316,6 +1316,12 @@ input {
   margin: 0 0 24px;
 }
 
+.finale-ceremony .secret-card.solved,
+.finale-ceremony .secret-card.conceded,
+.finale-ceremony .path-chip {
+  animation: none;
+}
+
 .path-chip {
   border: 0;
   background: var(--bg-elevated);

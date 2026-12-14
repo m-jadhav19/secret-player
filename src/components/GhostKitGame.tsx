@@ -30,6 +30,7 @@ import {
   type RankTone,
 } from "@/lib/ui";
 import { DailySplash } from "@/components/DailySplash";
+import { useFinaleCeremony } from "@/components/FinaleCeremony";
 import { RankCounter } from "@/components/RankCounter";
 import { SecretPlayerLogo } from "@/components/SecretPlayerLogo";
 
@@ -174,6 +175,9 @@ export function GhostKitGame() {
   const [latestPhotoUrl, setLatestPhotoUrl] = useState<string | null>(null);
   const [pendingGuess, setPendingGuess] = useState<Player | null>(null);
   const suggestionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const finaleRef = useRef<HTMLDivElement>(null);
+  const finaleOutcome = wonSecret && outcome ? outcome : null;
+  useFinaleCeremony(finaleOutcome, finaleRef);
 
   const usedHintKinds = useMemo(
     () => new Set(hintUnlocks.map((h) => h.kind)),
@@ -602,7 +606,7 @@ export function GhostKitGame() {
       ) : null}
 
       {wonSecret && outcome ? (
-        <>
+        <div ref={finaleRef} className="finale-ceremony">
           <div className={outcome === "won" ? "solved-pill" : "conceded-pill"}>
             {outcome === "won" ? "Solved" : "Conceded"}
           </div>
@@ -615,6 +619,7 @@ export function GhostKitGame() {
           <section
             className={`secret-card ${outcome === "won" ? "solved" : "conceded"}`}
             aria-label="Secret player"
+            data-finale-card
           >
             {outcome === "won" ? (
               <span className="secret-shimmer" aria-hidden="true" />
@@ -658,11 +663,7 @@ export function GhostKitGame() {
                 {i > 0 ? <span className="path-arrow">→</span> : null}
                 <span
                   className={`path-chip${rank === 1 ? (outcome === "won" ? " final" : " answer") : ""}`}
-                  style={
-                    outcome === "won"
-                      ? { animationDelay: `${0.08 + i * 0.06}s` }
-                      : undefined
-                  }
+                  data-path-chip
                 >
                   {formatRank(rank)}
                 </span>
@@ -686,7 +687,12 @@ export function GhostKitGame() {
           ) : null}
 
           <div className="win-actions">
-            <button type="button" className="btn primary" onClick={() => void copyResult()}>
+            <button
+              type="button"
+              className="btn primary"
+              data-share-btn
+              onClick={() => void copyResult()}
+            >
               {shareLabel}
             </button>
             <button
@@ -698,7 +704,7 @@ export function GhostKitGame() {
               Play again
             </button>
           </div>
-        </>
+        </div>
       ) : (
         <>
           {pendingGuess || latest ? (
