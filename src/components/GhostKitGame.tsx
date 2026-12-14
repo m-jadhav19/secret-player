@@ -598,21 +598,18 @@ export function GhostKitGame() {
         const data = expandGuess(raw);
         const rank = data.rank;
         const photoUrl = data.photoUrl ?? null;
-        let nextGuesses: GuessRow[] = [];
-        setGuesses((prev) => {
-          const order = prev.length + 1;
-          lastFreshOrderRef.current = order;
-          nextGuesses = [
-            ...prev,
-            {
-              player: data.player,
-              rank,
-              tone: rankTone(rank),
-              order,
-            },
-          ];
-          return nextGuesses;
-        });
+        const order = guesses.length + 1;
+        const nextGuesses: GuessRow[] = [
+          ...guesses,
+          {
+            player: data.player,
+            rank,
+            tone: rankTone(rank),
+            order,
+          },
+        ];
+        lastFreshOrderRef.current = order;
+        setGuesses(nextGuesses);
         setLatestPhotoUrl(photoUrl);
         if (data.won && data.secret) {
           setWonSecret(data.secret);
@@ -642,7 +639,15 @@ export function GhostKitGame() {
         setBusy(false);
       }
     },
-    [puzzle, busy, outcome, isPlayerLocked, persistDailyProgress, toStoredGuesses],
+    [
+      puzzle,
+      busy,
+      outcome,
+      guesses,
+      isPlayerLocked,
+      persistDailyProgress,
+      toStoredGuesses,
+    ],
   );
 
   const concedePuzzle = useCallback(async () => {
