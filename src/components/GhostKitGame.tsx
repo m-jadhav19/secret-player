@@ -30,6 +30,11 @@ import {
 } from "@/lib/daily-progress";
 import { buildShareText, shareOrCopy } from "@/lib/share-result";
 import {
+  bestFuzzyDistance,
+  foldSearchText,
+  fuzzyThreshold,
+} from "@/lib/search-text";
+import {
   closeness,
   formatRank,
   playerSearchMeta,
@@ -86,14 +91,6 @@ const HINT_LABELS: Record<HintKind, string> = {
   position: "Position",
   club: "Club",
 };
-
-function normalize(s: string) {
-  return s
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
-}
 
 function playerInitials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -229,18 +226,23 @@ export function GhostKitGame() {
   );
 
   const suggestions = useMemo(() => {
-    const q = normalize(query);
+    const q = foldSearchText(query);
     if (!q) return [];
+    const maxFuzzy = fuzzyThreshold(q.length);
     const scored: { p: Player; score: number }[] = [];
     for (const p of players) {
-      const n = normalize(p.name);
-      const nat = normalize(p.nationality);
+      const n = foldSearchText(p.name);
+      const nat = foldSearchText(p.nationality);
       let score = 0;
       if (n === q) score = 1000;
       else if (n.startsWith(q)) score = 800 - n.length;
       else if (n.includes(q)) score = 500 - n.indexOf(q) * 5;
       else if (nat.startsWith(q)) score = 200;
-      else continue;
+      else if (maxFuzzy > 0) {
+        const dist = bestFuzzyDistance(q, n);
+        if (dist > 0 && dist <= maxFuzzy) score = 150 - dist * 40;
+        else continue;
+      } else continue;
       scored.push({ p, score });
     }
     scored.sort((a, b) => b.score - a.score || a.p.name.localeCompare(b.p.name));
