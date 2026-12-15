@@ -1,4 +1,4 @@
-import { writeFileSync, mkdirSync } from "node:fs";
+import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -560,9 +560,41 @@ for (const row of RAW) {
   });
 }
 
-const players = [...seen.values()].map((p, index) => ({ ...p, index }));
 const outDir = join(__dirname, "..", "data");
 mkdirSync(outDir, { recursive: true });
 const outPath = join(outDir, "players.json");
-writeFileSync(outPath, JSON.stringify({ generatedAt: new Date().toISOString(), count: players.length, players }));
+
+// Preserve API sync fields (latest clubs + apiFootballId) when regenerating from RAW.
+let priorById = new Map();
+let priorMeta = {};
+try {
+  const prior = JSON.parse(readFileSync(outPath, "utf8"));
+  priorById = new Map((prior.players ?? []).map((p) => [p.id, p]));
+  priorMeta = {
+    syncedAt: prior.syncedAt,
+    syncSeason: prior.syncSeason,
+  };
+} catch {
+  priorById = new Map();
+}
+
+const players = [...seen.values()].map((p, index) => {
+  const prev = priorById.get(p.id);
+  if (!prev) return { ...p, index };
+  const merged = { ...p, index };
+  if (Array.isArray(prev.clubs) && prev.clubs.length) merged.clubs = prev.clubs;
+  if (prev.apiFootballId) merged.apiFootballId = prev.apiFootballId;
+  return merged;
+});
+
+writeFileSync(
+  outPath,
+  JSON.stringify({
+    generatedAt: new Date().toISOString(),
+    ...priorMeta,
+    source: priorById.size ? "generate+api-backup" : "generate",
+    count: players.length,
+    players,
+  }),
+);
 console.log("Wrote " + players.length + " players -> " + outPath);

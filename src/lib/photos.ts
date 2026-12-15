@@ -108,13 +108,24 @@ async function matchPlayerPhoto(player: Player): Promise<PhotoMatchOutcome> {
   const searchTerm = tokens.length > 1 ? tokens[tokens.length - 1]! : tokens[0];
   if (!searchTerm) return { status: "aborted" };
 
-  const profiles = await apiFootballGet<ProfileHit>("/players/profiles", {
-    search: searchTerm,
-  });
+  const profiles = await apiFootballGet<{ player?: ProfileHit } & ProfileHit>(
+    "/players/profiles",
+    {
+      search: searchTerm,
+    },
+  );
   if (profiles === null) return { status: "aborted" };
 
-  const candidates = profiles.filter((profile) => {
-    if (!profileNameMatches(player.name, profile.name)) return false;
+  const flat = profiles.map((row) => row.player ?? row);
+  const candidates = flat.filter((profile) => {
+    if (
+      !profileNameMatches(player.name, profile.name, {
+        firstname: profile.firstname,
+        lastname: profile.lastname,
+      })
+    ) {
+      return false;
+    }
     const birthYear = birthYearFromDate(profile.birth?.date);
     if (birthYear !== null && birthYear !== player.birthYear) return false;
     if (

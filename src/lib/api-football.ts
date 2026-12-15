@@ -96,7 +96,16 @@ export function nameTokens(name: string): string[] {
   return normalizeKey(name).split(" ").filter(Boolean);
 }
 
-export function profileNameMatches(rosterName: string, apiName: string): boolean {
+export function profileNameMatches(
+  rosterName: string,
+  apiName: string,
+  extra?: { firstname?: string | null; lastname?: string | null },
+): boolean {
+  const partsName = [extra?.firstname, extra?.lastname]
+    .filter((part): part is string => typeof part === "string" && part.trim() !== "")
+    .join(" ");
+  if (partsName && normalizeKey(rosterName) === normalizeKey(partsName)) return true;
+
   const roster = nameTokens(rosterName);
   const api = nameTokens(apiName);
   if (!roster.length || !api.length) return false;
@@ -105,7 +114,13 @@ export function profileNameMatches(rosterName: string, apiName: string): boolean
   const apiLast = api[api.length - 1]!;
   if (rosterLast !== apiLast) return false;
   if (roster.length === 1) return true;
-  return roster[0] === api[0] || api.includes(roster[0]!);
+  const rosterFirst = roster[0]!;
+  const apiFirst = api[0]!;
+  if (rosterFirst === apiFirst || api.includes(rosterFirst)) return true;
+  // "G. Donnarumma" vs "Gianluigi Donnarumma"
+  if (apiFirst.length === 1 && rosterFirst.startsWith(apiFirst)) return true;
+  if (rosterFirst.length === 1 && apiFirst.startsWith(rosterFirst)) return true;
+  return false;
 }
 
 export function currentSeasonYear(): number {

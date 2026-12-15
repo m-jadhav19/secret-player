@@ -9,6 +9,7 @@
     "start": "next start -p 4173 -H 127.0.0.1",
     "migrate": "node scripts/migrate.mjs",
     "generate": "node scripts/generate-players.mjs",
+    "sync-roster": "node scripts/sync-roster.mjs",
     "preview": "next dev -p 4173 -H 127.0.0.1"
   },
   "dependencies": {
